@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createBackup } from '../backup/backup'
-import { db, deleteEntry, getBackupInfo, saveEntry, setLastExport, updateEntry } from '../db/db'
+import { addMissingEntries, db, deleteEntry, getBackupInfo, saveEntry, setLastExport, updateEntry } from '../db/db'
 import { parseLine } from '../parser/parseLine'
 import { BackupView } from './BackupView'
 
@@ -28,6 +28,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
   await db.entries.clear()
   await db.meta.clear()
+  await db.snapshots.clear()
 })
 
 test('export a megosztás menüvel: a menü azonnal nyílik, és eltárolja a dátumot', async () => {
@@ -108,6 +109,23 @@ test('ha import közben hiba történik, semmi sem kerül be', async () => {
   await click('Importálás')
   await screen.findByText('Nem sikerült az import. A naplód nem változott.')
   db.entries.hook('creating').unsubscribe(failSecond)
+  expect(await db.entries.toArray()).toEqual([entry])
+  expect(await db.snapshots.count()).toBe(0)
+})
+
+test('pillanatkép visszaállítása csak megerősítés után', async () => {
+  const entry = await add('súly 78,4')
+  await addMissingEntries([{ ...entry, id: 'uj' }])
+  render(<BackupView today={TODAY} />)
+  const section = await screen.findByRole('region', { name: 'Pillanatképek' })
+  expect(section.textContent).toContain('1 bejegyzés, import előtt')
+  await click('Visszaállítás')
+  await waitFor(() => expect(section.textContent).toContain('A mostani 2 bejegyzés helyére ez a 1 kerül'))
+  await click('Mégse')
+  expect(await db.entries.count()).toBe(2)
+  await click('Visszaállítás')
+  await click('Igen, visszaállítom')
+  await screen.findByText('✓ Visszaállítva: 1 bejegyzés.')
   expect(await db.entries.toArray()).toEqual([entry])
 })
 

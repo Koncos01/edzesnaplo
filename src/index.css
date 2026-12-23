@@ -348,3 +348,10 @@ footer {
   background: #fcd34d;
   vertical-align: middle;
 }
+
+.snapshot {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #334155;
+}

@@ -26,13 +26,26 @@ export const SCHEMA_VERSIONS: { version: number; stores: Record<string, string> 
   { version: 1, stores: { entries: 'id, date, createdAt' } },
   // Az app saját adatai, pl. az utolsó export ideje.
   { version: 2, stores: { meta: 'key' } },
+  // A napló korábbi állapotai, import és visszaállítás előttről.
+  { version: 3, stores: { snapshots: '++id' } },
 ]
 
 export const DB_NAME = 'edzesnaplo'
 
+export type Snapshot = {
+  id: number
+  createdAt: number
+  /** Mi előtt készült. */
+  reason: 'import' | 'restore'
+  entries: Entry[]
+}
+
+const KEPT_SNAPSHOTS = 5
+
 export class DiaryDb extends Dexie {
   entries!: Table<Entry, string>
   meta!: Table<{ key: string; value: number }, string>
+  snapshots!: Table<Snapshot, number, Omit<Snapshot, 'id'>>
 
   constructor(name = DB_NAME) {
     super(name)
@@ -107,13 +120,43 @@ export async function countMissing(entries: readonly Entry[], target = db): Prom
   return existing.filter((e) => !e).length
 }
 
-/** Csak a hiányzókat adja hozzá, egy tranzakcióban: hiba esetén egyik sem kerül be. */
+/**
+ * Csak a hiányzókat adja hozzá, előtte pillanatképet készít. Egy tranzakcióban fut:
+ * hiba esetén semmi sem változik.
+ */
 export async function addMissingEntries(entries: readonly Entry[], target = db): Promise<number> {
-  return target.transaction('rw', target.entries, async () => {
+  return target.transaction('rw', target.entries, target.snapshots, async () => {
     const existing = await target.entries.bulkGet(entries.map((e) => e.id))
     const missing = entries.filter((_, i) => !existing[i])
+    if (missing.length) await takeSnapshot('import', target)
     await target.entries.bulkAdd(missing)
     return missing.length
+  })
+}
+
+/** Csak tranzakcióból hívható. Üres naplóról nem készít pillanatképet. */
+async function takeSnapshot(reason: Snapshot['reason'], target: DiaryDb): Promise<void> {
+  const entries = await target.entries.toArray()
+  if (!entries.length) return
+  await target.snapshots.add({ createdAt: Date.now(), reason, entries })
+  const ids = await target.snapshots.orderBy('id').primaryKeys()
+  await target.snapshots.bulkDelete(ids.slice(0, -KEPT_SNAPSHOTS))
+}
+
+/** A pillanatképek, a legfrissebb elöl. */
+export async function getSnapshots(target = db): Promise<Snapshot[]> {
+  return target.snapshots.orderBy('id').reverse().toArray()
+}
+
+/** A naplót a pillanatkép állapotára cseréli. Előtte a mostaniról is készül egy. */
+export async function restoreSnapshot(id: number, target = db): Promise<number> {
+  return target.transaction('rw', target.entries, target.snapshots, async () => {
+    const snapshot = await target.snapshots.get(id)
+    if (!snapshot) throw new Error('Ez a pillanatkép már nincs meg.')
+    await takeSnapshot('restore', target)
+    await target.entries.clear()
+    await target.entries.bulkAdd(snapshot.entries)
+    return snapshot.entries.length
   })
 }
 

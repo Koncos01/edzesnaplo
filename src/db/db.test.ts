@@ -2,7 +2,10 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, describe, expect, test } from 'vitest'
 import { parseLine } from '../parser/parseLine'
-import { DiaryDb, SCHEMA_VERSIONS, deleteEntry, getDay, restoreEntry, saveEntry, updateEntry } from './db'
+import {
+  DiaryDb, SCHEMA_VERSIONS, addMissingEntries, deleteEntry, getDay, getSnapshots, restoreEntry, restoreSnapshot,
+  saveEntry, updateEntry,
+} from './db'
 
 const NAME = 'teszt'
 afterEach(() => Dexie.delete(NAME))
@@ -61,11 +64,70 @@ describe('mentés', () => {
   })
 })
 
+describe('pillanatkép', () => {
+  const add = (target: DiaryDb, raw: string) => saveEntry(raw, parsed(raw), { target })
+  const byId = (rows: { id: string }[]) => [...rows].sort((a, b) => a.id.localeCompare(b.id))
+
+  test('import előtt készül, és pontosan visszaállítja a korábbi állapotot', async () => {
+    const target = new DiaryDb(NAME)
+    const before = [await add(target, 'súly 78,4'), await add(target, 'kaja 650 kcal')]
+    await addMissingEntries([{ ...before[0]!, id: 'uj' }], target)
+    const [snapshot] = await getSnapshots(target)
+    expect(snapshot!.reason).toBe('import')
+    expect(byId(snapshot!.entries)).toEqual(byId(before))
+
+    expect(await restoreSnapshot(snapshot!.id, target)).toBe(2)
+    expect(byId(await target.entries.toArray())).toEqual(byId(before))
+
+    // Maga a visszaállítás is visszavonható.
+    const [undo] = await getSnapshots(target)
+    expect(undo).toMatchObject({ reason: 'restore' })
+    await restoreSnapshot(undo!.id, target)
+    expect(await target.entries.count()).toBe(3)
+    target.close()
+  })
+
+  test('ha nincs mit importálni vagy üres a napló, nem készül', async () => {
+    const target = new DiaryDb(NAME)
+    const entry = await add(target, 'súly 78')
+    await addMissingEntries([entry], target)
+    await target.entries.clear()
+    await addMissingEntries([entry], target)
+    expect(await getSnapshots(target)).toEqual([])
+    target.close()
+  })
+
+  test('az utolsó 5 marad meg, a legrégebbi is visszaállítható', async () => {
+    const target = new DiaryDb(NAME)
+    const entry = await add(target, 'súly 78')
+    for (let i = 1; i <= 7; i++) await addMissingEntries([{ ...entry, id: `uj-${i}` }], target)
+    const snapshots = await getSnapshots(target)
+    expect(snapshots.map((s) => s.entries.length)).toEqual([7, 6, 5, 4, 3])
+    await restoreSnapshot(snapshots.at(-1)!.id, target)
+    expect(await target.entries.count()).toBe(3)
+    expect((await getSnapshots(target))[0]!.entries).toHaveLength(8)
+    target.close()
+  })
+
+  test('hibás visszaállításnál semmi sem változik', async () => {
+    const target = new DiaryDb(NAME)
+    const entry = await add(target, 'súly 78')
+    await expect(restoreSnapshot(99, target)).rejects.toThrow()
+    // Az azonos azonosító miatt a visszaírás közben száll el, már a törlés után.
+    const id = await target.snapshots.add({ createdAt: 1, reason: 'import', entries: [entry, entry] })
+    await expect(restoreSnapshot(id, target)).rejects.toThrow()
+    expect(await target.entries.toArray()).toEqual([entry])
+    expect(await getSnapshots(target)).toHaveLength(1)
+    target.close()
+  })
+})
+
 describe('az adatbázis változtatása nem törölhet adatot', () => {
   // A már kiadott verziók másolata. Meglévő sort tilos átírni, csak újat szabad hozzáadni.
   const PUBLISHED: { version: number; stores: Record<string, string> }[] = [
     { version: 1, stores: { entries: 'id, date, createdAt' } },
     { version: 2, stores: { meta: 'key' } },
+    { version: 3, stores: { snapshots: '++id' } },
   ]
 
   test('a kiadott verziók változatlanok', () => {
