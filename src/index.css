@@ -1,12 +1,49 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
+  background: #0f172a;
+  color: #e2e8f0;
   font-family: system-ui, -apple-system, sans-serif;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
 }
 
+/* A safe-area értékek tartják távol a tartalmat a kivágástól és az alsó sávtól. */
+.app {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px)
+    calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+}
+
 main {
-  padding: 24px 16px;
+  flex: 1;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 28px;
+}
+
+footer {
+  text-align: center;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.update-button {
+  width: 100%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 14px;
+  background: #a3e635;
+  color: #0f172a;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
 }
