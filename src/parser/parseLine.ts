@@ -1,0 +1,176 @@
+// Sorértelmező: egy beírt sorból bejegyzést vagy magyar hibaüzenetet ad.
+// Nem függ a felülettől és az adatbázistól. Amit nem ért, azt nem találgatja.
+
+export type WorkoutSet = {
+  reps: number
+  /** Plusz súly kg-ban; 0, ha nem volt megadva. */
+  addedKg: number
+}
+
+export type WorkoutEntry = {
+  type: 'workout'
+  /** Megjelenített név, pl. „Húzódzkodás”. */
+  exercise: string
+  /** Összehasonlításhoz: kis-nagybetűtől, ékezettől és kötőjeltől független. */
+  exerciseKey: string
+  sets: WorkoutSet[]
+}
+
+export type FoodEntry = {
+  type: 'food'
+  kcal: number
+  /** Grammban. A null azt jelenti: nincs megadva (nem 0 g). */
+  protein: number | null
+  carbs: number | null
+  fat: number | null
+}
+
+export type BodyWeightEntry = { type: 'weight'; kg: number }
+
+export type ParsedEntry = WorkoutEntry | FoodEntry | BodyWeightEntry
+
+export type ParseResult = { ok: true; entry: ParsedEntry } | { ok: false; error: string }
+
+const LIMITS = {
+  sets: 50,
+  reps: 1000,
+  addedKg: 500,
+  kcal: 10000,
+  macro: 1000,
+  bodyKgMin: 20,
+  bodyKgMax: 300,
+}
+
+const NUMBER = String.raw`\d+(?:[.,]\d+)?`
+
+const BODY_WEIGHT = new RegExp(String.raw`^(${NUMBER})\s*(?:kg)?$`)
+const FOOD_ITEM = new RegExp(String.raw`^(${NUMBER})\s*(?:g\s+)?([a-z]+)(?:[\s,;]+|$|(?=\d))`)
+// Név (számjegy nélkül), majd „4x8” vagy „5,4,3”, végül esetleg „+10” vagy „+7,5 kg”.
+const WORKOUT = new RegExp(
+  String.raw`^(\p{L}[\p{L}\s\-'’./()]*?)\s+` +
+    String.raw`(?:(\d+)\s*x\s*(\d+)|(\d+(?:\s*,\s*\d+)*))` +
+    String.raw`(?:\s*\+\s*(${NUMBER})\s*(?:kg)?)?$`,
+  'iu',
+)
+
+type FoodField = 'kcal' | 'protein' | 'carbs' | 'fat'
+
+const FOOD_UNITS = new Map<string, FoodField>([
+  ['kcal', 'kcal'],
+  ['f', 'protein'],
+  ['feherje', 'protein'],
+  ['sz', 'carbs'],
+  ['szenhidrat', 'carbs'],
+  ['zs', 'fat'],
+  ['zsir', 'fat'],
+])
+
+const FIELD_NAMES: Record<FoodField, string> = {
+  kcal: 'kcal',
+  protein: 'fehérje',
+  carbs: 'szénhidrát',
+  fat: 'zsír',
+}
+
+// Ha ilyen szó áll a gyakorlat nevében, az szinte biztosan elírt sor.
+const NOT_IN_EXERCISE = new Set(['x', 'kg', 'g', 'kcal', 'feherje', 'szenhidrat', 'zsir'])
+
+const fail = (error: string): ParseResult => ({ ok: false, error })
+const toNumber = (text: string) => Number(text.replace(',', '.'))
+
+/** Kisbetűs, ékezet nélküli alak. */
+const plain = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+export function toExerciseKey(name: string): string {
+  return plain(name).replace(/[\s\-‐-―]+/g, ' ').trim()
+}
+
+export function parseLine(input: string): ParseResult {
+  const line = input
+    .normalize('NFC')
+    .replace(/[×✕✖*]/g, 'x')
+    .replace(/[‐-―]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!line) return fail('Írj be egy sort, például: húzódzkodás 4x8 +10')
+
+  const [, keyword, rest = ''] = /^(kaja|suly|testsuly)(?![a-z])(.*)$/.exec(plain(line)) ?? []
+  if (keyword === 'kaja') return parseFood(rest.trim())
+  if (keyword) return parseBodyWeight(rest.trim())
+  return parseWorkout(line)
+}
+
+function parseBodyWeight(text: string): ParseResult {
+  const match = BODY_WEIGHT.exec(text)
+  if (!match) return fail('A testsúlyt így írd: súly 78,4')
+  const kg = toNumber(match[1]!)
+  if (kg < LIMITS.bodyKgMin || kg > LIMITS.bodyKgMax) {
+    return fail(`A testsúly ${LIMITS.bodyKgMin} és ${LIMITS.bodyKgMax} kg között lehet.`)
+  }
+  return { ok: true, entry: { type: 'weight', kg } }
+}
+
+function parseFood(text: string): ParseResult {
+  const found: Partial<Record<FoodField, number>> = {}
+  let rest = text
+  while (rest) {
+    const match = FOOD_ITEM.exec(rest)
+    const field = match && FOOD_UNITS.get(match[2]!)
+    if (!match || !field) {
+      return fail(`Ezt nem értem: „${rest}”. Az ételt így írd: kaja 650 kcal 45f 60sz 20zs`)
+    }
+    if (found[field] !== undefined) return fail(`Kétszer szerepel: ${FIELD_NAMES[field]}.`)
+
+    const value = toNumber(match[1]!)
+    const max = field === 'kcal' ? LIMITS.kcal : LIMITS.macro
+    if (value > max) return fail(`Túl nagy érték (${FIELD_NAMES[field]}): legfeljebb ${max} lehet.`)
+
+    found[field] = value
+    rest = rest.slice(match[0].length)
+  }
+  if (found.kcal === undefined) return fail('Hiányzik a kalória, például: kaja 650 kcal')
+  return {
+    ok: true,
+    entry: {
+      type: 'food',
+      kcal: found.kcal,
+      protein: found.protein ?? null,
+      carbs: found.carbs ?? null,
+      fat: found.fat ?? null,
+    },
+  }
+}
+
+function parseWorkout(line: string): ParseResult {
+  const match = WORKOUT.exec(line)
+  const name = match?.[1]?.trim() ?? ''
+  const key = toExerciseKey(name)
+  if (!match || key.split(' ').some((word) => NOT_IN_EXERCISE.has(word))) {
+    return fail('Ezt nem értem. Az edzést így írd: húzódzkodás 4x8 +10 vagy muscle-up 5,4,3')
+  }
+
+  const [, , setCount, repsEach, repList, added] = match
+  const count = setCount ? Number(setCount) : repList!.split(',').length
+  if (count < 1 || count > LIMITS.sets) {
+    return fail(`A szettek száma 1 és ${LIMITS.sets} között lehet.`)
+  }
+  const reps = repsEach
+    ? Array.from({ length: count }, () => Number(repsEach))
+    : repList!.split(',').map(Number)
+  if (reps.some((n) => n < 1 || n > LIMITS.reps)) {
+    return fail(`Az ismétlések száma szettenként 1 és ${LIMITS.reps} között lehet.`)
+  }
+  const addedKg = added ? toNumber(added) : 0
+  if (addedKg > LIMITS.addedKg) return fail(`A plusz súly legfeljebb ${LIMITS.addedKg} kg lehet.`)
+
+  return {
+    ok: true,
+    entry: {
+      type: 'workout',
+      exercise: name.charAt(0).toLocaleUpperCase('hu') + name.slice(1),
+      exerciseKey: key,
+      sets: reps.map((n) => ({ reps: n, addedKg })),
+    },
+  }
+}
