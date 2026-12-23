@@ -17,7 +17,8 @@ const click = (name: string | RegExp) => act(async () => void fireEvent.click(sc
 const list = () => screen.getAllByRole('listitem').map((li) => li.textContent)
 
 beforeEach(() => {
-  window.scrollTo = () => {}
+  // Az újabb böngészőkben a scrollTo Promise-t ad vissza; ettől korábban összeomlott a szerkesztő.
+  window.scrollTo = (() => Promise.resolve()) as unknown as typeof window.scrollTo
 })
 afterEach(async () => {
   cleanup()

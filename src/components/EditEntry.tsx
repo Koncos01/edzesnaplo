@@ -20,7 +20,9 @@ export function EditEntry({ entry, today, onSaved, onDeleted, onCancel }: Props)
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
 
-  useEffect(() => window.scrollTo(0, 0), [])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [])
 
   const result = parseLine(text)
   const dateError = !isValidDate(date)
