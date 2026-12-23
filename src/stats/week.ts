@@ -21,7 +21,7 @@ export type ExerciseRow = {
   previous: ExerciseWeek | null
 }
 
-export type WeekSummary = { kcal: Average; protein: Average; bodyWeight: Average }
+export type WeekSummary = { kcal: Average; protein: Average; bodyWeight: Average; steps: Average }
 
 export type WeekComparison = {
   /** Folyamatban lévő hét: csak az eddig eltelt napokat hasonlítjuk össze. */
@@ -36,8 +36,8 @@ export type WeekComparison = {
 export function compareWeeks(entries: readonly Entry[], monday: string, today: string): WeekComparison {
   const inProgress = today >= monday && today <= addDays(monday, 6)
   const comparedDays = inProgress ? daysBetween(monday, today) + 1 : 7
-  // A mai nap ételei még hiányosak lehetnek, ezért a nap végéig kimaradnak az átlagból.
-  const foodDays = inProgress ? comparedDays - 1 : 7
+  // A mai nap ételei és lépései még hiányosak lehetnek, ezért a nap végéig kimaradnak az átlagból.
+  const closedDays = inProgress ? comparedDays - 1 : 7
   const previousMonday = addDays(monday, -7)
 
   const currentSets = collectExercises(entries, monday, comparedDays)
@@ -47,8 +47,8 @@ export function compareWeeks(entries: readonly Entry[], monday: string, today: s
   return {
     inProgress,
     comparedDays,
-    current: summarize(entries, monday, comparedDays, foodDays),
-    previous: summarize(entries, previousMonday, comparedDays, foodDays),
+    current: summarize(entries, monday, comparedDays, closedDays),
+    previous: summarize(entries, previousMonday, comparedDays, closedDays),
     exercises: [...keys]
       .map((key) => {
         const current = currentSets.get(key)
@@ -70,27 +70,31 @@ function daysBetween(from: string, to: string): number {
   return days
 }
 
-function summarize(entries: readonly Entry[], monday: string, days: number, foodDays: number): WeekSummary {
+function summarize(entries: readonly Entry[], monday: string, days: number, closedDays: number): WeekSummary {
   const kcal: number[] = []
   const protein: number[] = []
   const bodyWeight: number[] = []
+  const steps: number[] = []
 
   for (let i = 0; i < days; i++) {
     const date = addDays(monday, i)
     const day = entries.filter((e) => e.date === date)
 
-    const food = i < foodDays ? sumFood(day) : null
+    const food = i < closedDays ? sumFood(day) : null
     if (food) {
       kcal.push(food.kcal)
       // Ha akár egy ételnél hiányzik a fehérje, a napi összeg hamisan alacsony lenne.
       if (food.protein.grams !== null && food.protein.missing === 0) protein.push(food.protein.grams)
     }
 
+    const walked = day.find((e) => e.type === 'steps')
+    if (walked && i < closedDays) steps.push(walked.count)
+
     const weights = day.filter((e) => e.type === 'weight').sort((a, b) => a.createdAt - b.createdAt)
     const last = weights.at(-1)
     if (last) bodyWeight.push(last.kg)
   }
-  return { kcal: average(kcal), protein: average(protein), bodyWeight: average(bodyWeight) }
+  return { kcal: average(kcal), protein: average(protein), bodyWeight: average(bodyWeight), steps: average(steps) }
 }
 
 const average = (values: number[]): Average => ({

@@ -1,9 +1,10 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { isValidDate } from '../date'
-import { type Entry, deleteEntry, updateEntry } from '../db/db'
+import { type Entry, deleteEntry, getDay, updateEntry } from '../db/db'
 import type { FoodIndex } from '../foods/foodIndex'
+import { useLive } from '../hooks/useLive'
 import { type ParseResult, parseLine } from '../parser/parseLine'
-import { LineInput, ParsePreview } from './EntryLine'
+import { LineInput, ParsePreview, StepsNotice } from './EntryLine'
 import { FoodForm } from './FoodForm'
 import { FoodHelp, toFoodLine } from './FoodHelp'
 
@@ -32,6 +33,8 @@ export function EditEntry({ entry, today, foods, onSaved, onDeleted, onCancel }:
   // Ha a sor nem változott, a mentett értékek maradnak: az étel azóta módosulhatott.
   const result: ParseResult = text.trim() === entry.raw ? { ok: true, entry } : parseLine(text, foods.match)
   const problem = result.ok ? undefined : result.food
+  const { data: sameDay } = useLive(date, () => getDay(date))
+  const otherSteps = sameDay?.find((e) => e.type === 'steps' && e.id !== entry.id)
   const dateError = !isValidDate(date)
     ? 'Válassz érvényes dátumot.'
     : date > today && date !== entry.date
@@ -96,6 +99,9 @@ export function EditEntry({ entry, today, foods, onSaved, onDeleted, onCancel }:
       <div id="edit-entry-preview" className="preview" aria-live="polite">
         {failure && <p className="failure">{failure}</p>}
         <ParsePreview result={result} />
+        {result.ok && result.entry.type === 'steps' && (
+          <StepsNotice current={otherSteps?.type === 'steps' ? otherSteps.count : undefined} />
+        )}
       </div>
       {problem && (
         <FoodHelp problem={problem} onChoose={setText} onAdd={(name, amount) => setAdding({ name, amount })} />

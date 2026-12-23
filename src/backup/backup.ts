@@ -5,7 +5,7 @@ import { AMOUNT_UNITS, type FoodItem, type ParsedEntry, toExerciseKey } from '..
 
 const APP = 'edzesnaplo'
 // Új adatfajta bevezetésekor emelni kell. A régebbi formátumok mindig olvashatók maradnak.
-// 1: bejegyzések; 2: saját ételek és névből számolt ételek (0.7.0).
+// 1: bejegyzések; 2: saját ételek, névből számolt ételek és lépésszám (0.7.0).
 const FORMAT_VERSION = 2
 const REMIND_AFTER_DAYS = 7
 
@@ -119,6 +119,10 @@ function readItems(items: unknown): FoodItem[] | null {
 function readParsed(item: Obj): ParsedEntry | null {
   if (item.type === 'weight') {
     return isAmount(item.kg) && item.kg > 0 ? { type: 'weight', kg: item.kg } : null
+  }
+  if (item.type === 'steps') {
+    const { count } = item
+    return isAmount(count) && Number.isInteger(count) && count > 0 ? { type: 'steps', count } : null
   }
   if (item.type === 'food') {
     const { kcal, protein, carbs, fat } = item

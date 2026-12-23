@@ -3,7 +3,7 @@ import { formatDay } from '../date'
 import { type Entry, requestPersistentStorage } from '../db/db'
 import { type ParsedEntry, parseLine } from '../parser/parseLine'
 import type { FoodIndex } from '../foods/foodIndex'
-import { EntryText, LineInput, ParsePreview } from './EntryLine'
+import { EntryText, LineInput, ParsePreview, StepsNotice } from './EntryLine'
 import { FoodForm } from './FoodForm'
 import { FoodHelp, toFoodLine } from './FoodHelp'
 
@@ -12,15 +12,18 @@ type Props = {
   /** Csak akkor van megadva, ha nem a mai napra rögzítünk. */
   pastDate?: string
   foods: FoodIndex
+  /** Az adott napra már rögzített lépésszám. */
+  currentSteps?: number
 }
 
 type Status = 'idle' | 'saving' | 'saved' | 'failed'
 
-export function QuickEntry({ save, pastDate, foods }: Props) {
+export function QuickEntry({ save, pastDate, foods, currentSteps }: Props) {
   const [text, setText] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [last, setLast] = useState<Entry>()
   const [adding, setAdding] = useState<{ name: string; amount: string } | null>(null)
+  const [pasteFailed, setPasteFailed] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   // A ref azonnal változik, a state csak a következő kirajzoláskor. Gyors dupla
@@ -38,6 +41,18 @@ export function QuickEntry({ save, pastDate, foods }: Props) {
     changeText(value)
     setStatus('idle')
     inputRef.current?.focus()
+  }
+
+  const paste = async () => {
+    setPasteFailed(false)
+    try {
+      const copied = (await navigator.clipboard.readText()).trim()
+      if (!copied) throw new Error('Üres a vágólap.')
+      fill(copied.split('\n')[0]!.trim())
+    } catch (error) {
+      console.error('Sikertelen beillesztés:', error)
+      setPasteFailed(true)
+    }
   }
 
   const result = text.trim() ? parseLine(text, foods.match) : null
@@ -89,12 +104,18 @@ export function QuickEntry({ save, pastDate, foods }: Props) {
         value={text}
         onChange={(value) => {
           changeText(value)
+          setPasteFailed(false)
           if (!savingRef.current) setStatus('idle')
         }}
       />
-      <button type="submit" className="primary-button" disabled={!result?.ok || status === 'saving'}>
-        Mentés
-      </button>
+      <div className="button-row">
+        <button type="submit" className="primary-button" disabled={!result?.ok || status === 'saving'}>
+          Mentés
+        </button>
+        <button type="button" className="secondary-button" onClick={paste}>
+          Beillesztés
+        </button>
+      </div>
       <div id="quick-entry-preview" className="preview" aria-live="polite">
         {status === 'failed' && (
           <p className="failure">Nem sikerült menteni. A beírt szöveg megmaradt, próbáld újra.</p>
@@ -108,6 +129,13 @@ export function QuickEntry({ save, pastDate, foods }: Props) {
           </>
         )}
         <ParsePreview result={result} />
+        {result?.ok && result.entry.type === 'steps' && <StepsNotice current={currentSteps} />}
+        {pasteFailed && (
+          <p className="hint">
+            Nem sikerült beilleszteni. Lehet, hogy üres a vágólap, vagy nem engedélyezted. Hosszan a mezőre nyomva
+            is beillesztheted.
+          </p>
+        )}
       </div>
       {problem && (
         <FoodHelp problem={problem} onChoose={fill} onAdd={(name, amount) => setAdding({ name, amount })} />

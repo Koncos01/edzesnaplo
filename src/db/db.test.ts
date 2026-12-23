@@ -208,3 +208,42 @@ describe('saját ételek', () => {
     target.close()
   })
 })
+
+describe('lépésszám: naponta egy', () => {
+  const steps = (target: DiaryDb, count: number, date: string) =>
+    saveEntry(`lépés ${count}`, { type: 'steps', count }, { date, target })
+  const counts = async (target: DiaryDb) =>
+    (await target.entries.orderBy('date').toArray()).map((e) => [e.date, e.type === 'steps' && e.count])
+
+  test('az új az aznapi helyére lép, más nap és más bejegyzés marad', async () => {
+    const target = new DiaryDb(NAME)
+    await steps(target, 1000, '2026-12-23')
+    await steps(target, 2000, '2026-12-24')
+    await saveEntry('súly 78', parsed('súly 78'), { date: '2026-12-25', target })
+    await steps(target, 3000, '2026-12-24')
+    expect(await counts(target)).toEqual([['2026-12-23', 1000], ['2026-12-24', 3000], ['2026-12-25', false]])
+    target.close()
+  })
+
+  test('áthelyezéskor és visszavonáskor is egy marad', async () => {
+    const target = new DiaryDb(NAME)
+    const first = await steps(target, 1000, '2026-12-23')
+    const second = await steps(target, 2000, '2026-12-24')
+    await updateEntry(second, second.raw, second, '2026-12-23', target)
+    expect(await counts(target)).toEqual([['2026-12-23', 2000]])
+    await restoreEntry(first, target)
+    expect(await counts(target)).toEqual([['2026-12-23', 1000]])
+    target.close()
+  })
+
+  test('import a meglévő napi értéket nem cseréli le', async () => {
+    const target = new DiaryDb(NAME)
+    const kept = await steps(target, 1000, '2026-12-23')
+    const added = await addMissing({ entries: [
+      { ...kept, id: 'a', type: 'steps', count: 5 }, { ...kept, id: 'b', date: '2026-12-22' }, { ...kept, id: 'c', date: '2026-12-22' },
+    ], foods: [] }, target)
+    expect(added.entries.map((e) => e.id)).toEqual(['b'])
+    expect(await target.entries.count()).toBe(2)
+    target.close()
+  })
+})

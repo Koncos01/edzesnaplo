@@ -108,3 +108,9 @@ describe('ételek a mentésben', () => {
     expect(readBackup(file({ foods: undefined })).ok).toBe(false)
   })
 })
+
+test('a lépésszám is mentődik, hibás érték nem olvasható be', () => {
+  const steps: Entry = { type: 'steps', count: 8432, raw: 'lépés 8432', id: 's', date: '2026-12-24', createdAt: 1 }
+  expect(readBackup(createBackup({ entries: [steps], foods: [] }).json)).toEqual({ ok: true, data: { entries: [steps], foods: [] } })
+  expect(readBackup(file({ entries: [{ ...steps, count: 1.5 }] })).ok).toBe(false)
+})

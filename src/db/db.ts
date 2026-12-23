@@ -54,7 +54,9 @@ export class DiaryDb extends Dexie {
   foods!: Table<OwnFood, string>
 
   constructor(name = DB_NAME) {
-    super(name)
+    // A Dexie közös gyorsítótára törlés után elavult listát adhat, ha két képernyőrész
+    // ugyanazt kérdezi le. Ennyi adatnál nincs is rá szükség.
+    super(name, { cache: 'disabled' })
     for (const { version, stores } of SCHEMA_VERSIONS) this.version(version).stores(stores)
   }
 }
@@ -73,8 +75,22 @@ export async function saveEntry(
     createdAt: now.getTime(),
     raw: raw.trim(),
   }
-  await target.entries.add(entry)
+  await putEntry(entry, target)
   return entry
+}
+
+/** Naponta egy lépésszám lehet: az új az aznapi korábbi helyére lép. */
+async function putEntry(entry: Entry, target: DiaryDb): Promise<void> {
+  await target.transaction('rw', target.entries, async () => {
+    if (entry.type === 'steps') {
+      await target.entries
+        .where('date')
+        .equals(entry.date)
+        .filter((other) => other.type === 'steps' && other.id !== entry.id)
+        .delete()
+    }
+    await target.entries.put(entry)
+  })
 }
 
 /** Egy nap bejegyzései, a legfrissebb elöl. */
@@ -103,7 +119,7 @@ export async function updateEntry(
     createdAt: original.createdAt,
     raw: raw.trim(),
   }
-  await target.entries.put(entry)
+  await putEntry(entry, target)
   return entry
 }
 
@@ -113,7 +129,7 @@ export async function deleteEntry(id: string, target = db): Promise<void> {
 
 /** Törölt bejegyzés visszaállítása változatlan tartalommal. */
 export async function restoreEntry(entry: Entry, target = db): Promise<void> {
-  await target.entries.put(entry)
+  await putEntry(entry, target)
 }
 
 export async function getAll(target = db): Promise<Entry[]> {
@@ -131,8 +147,16 @@ export async function findMissing(data: DiaryData, target = db): Promise<DiaryDa
     target.entries.bulkGet(data.entries.map((e) => e.id)),
     target.foods.bulkGet(data.foods.map((f) => f.id)),
   ])
+  // Naponta egy lépésszám lehet, ezért ha arra a napra már van, a fájlban lévő kimarad.
+  const stepDays = new Set((await getAll(target)).filter((e) => e.type === 'steps').map((e) => e.date))
+  const isFree = (entry: Entry) => {
+    if (entry.type !== 'steps') return true
+    if (stepDays.has(entry.date)) return false
+    stepDays.add(entry.date)
+    return true
+  }
   return {
-    entries: data.entries.filter((_, i) => !entries[i]),
+    entries: data.entries.filter((entry, i) => !entries[i] && isFree(entry)),
     foods: data.foods.filter((_, i) => !foods[i]),
   }
 }

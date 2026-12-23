@@ -8,6 +8,7 @@ export const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase('hu
 /** A bejegyzés olvasható magyar leírása az előnézethez és a listákhoz. */
 export function describeEntry(entry: ParsedEntry): { title: string; detail: string } {
   if (entry.type === 'weight') return { title: 'Testsúly', detail: `${fmt(entry.kg)} kg` }
+  if (entry.type === 'steps') return { title: 'Lépésszám', detail: `${fmt(entry.count)} lépés` }
 
   if (entry.type === 'food') {
     const macros = [

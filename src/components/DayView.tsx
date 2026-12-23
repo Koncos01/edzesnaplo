@@ -24,6 +24,8 @@ export function DayView({ today }: { today: string }) {
   const goTo = (day: string) => setSelected(day >= today ? null : day)
   const { data: entries, failed } = useLive(date, () => getDay(date))
 
+  const steps = entries?.find((e) => e.type === 'steps')?.count
+
   useEffect(() => {
     if (!deleted || undoFailed) return
     const timer = setTimeout(() => setDeleted(null), UNDO_MS)
@@ -67,6 +69,7 @@ export function DayView({ today }: { today: string }) {
       <div hidden={!!editing}>
         <QuickEntry
           foods={foods}
+          currentSteps={steps}
           pastDate={isToday ? undefined : date}
           save={(raw, parsed) => saveEntry(raw, parsed, { date: selected ?? undefined })}
         />
@@ -93,7 +96,7 @@ export function DayView({ today }: { today: string }) {
         {failed && <p className="failure">A bejegyzéseket most nem sikerült beolvasni.</p>}
         {entries && (
           <>
-            <Totals totals={sumFood(entries)} />
+            <Totals totals={sumFood(entries)} steps={steps} />
             {entries.length === 0 && <p className="muted">Ezen a napon még nincs bejegyzés.</p>}
             <ul className="entry-list" aria-label="Bejegyzések">
               {entries.map((entry) => (
@@ -122,11 +125,17 @@ export function DayView({ today }: { today: string }) {
   )
 }
 
-function Totals({ totals }: { totals: FoodTotals | null }) {
+function Totals({ totals, steps }: { totals: FoodTotals | null; steps: number | undefined }) {
+  const walked = steps !== undefined && (
+    <p className="day-steps">
+      Lépésszám: <strong>{fmt(steps)}</strong>
+    </p>
+  )
   if (!totals) {
     return (
       <section className="card" aria-label="Napi összeg">
         <p className="muted">Nincs rögzített étel.</p>
+        {walked}
       </section>
     )
   }
@@ -156,6 +165,7 @@ function Totals({ totals }: { totals: FoodTotals | null }) {
           {incomplete.map(([name, m]) => `${name.toLowerCase()} (${m.missing} ételnél hiányzik)`).join(', ')}
         </p>
       )}
+      {walked}
     </section>
   )
 }

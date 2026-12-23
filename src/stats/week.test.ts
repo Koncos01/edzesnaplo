@@ -98,3 +98,10 @@ test.each([
   ], monday, LATER).exercises
   expect(row).toMatchObject({ current: { reps: 3 }, previous: { reps: 4 } })
 })
+
+test('lépésszám: a mai nap csak holnaptól számít, a kihagyott nap hiányzik', () => {
+  const entries = [e('2026-12-21', 'lépés 8000'), e('2026-12-23', 'lépés 10000'), e('2026-12-24', 'lépés 100')]
+  expect(compareWeeks(entries, MON, '2026-12-24').current.steps).toEqual({ value: 9000, days: 2 })
+  expect(compareWeeks(entries, MON, '2026-12-25').current.steps.days).toBe(3)
+  expect(compareWeeks(entries, MON, '2026-12-25').previous.steps).toEqual({ value: null, days: 0 })
+})

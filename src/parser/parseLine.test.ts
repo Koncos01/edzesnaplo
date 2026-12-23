@@ -249,3 +249,23 @@ describe('kaja névből és mennyiségből', () => {
     expect(!result.ok && result.error).toContain(message)
   })
 })
+
+describe('lépésszám', () => {
+  test.each([
+    ['lépés 8432', 8432], ['Lépés: 8432', 8432], ['lépésszám 8 432', 8432], ['lepes 8.432', 8432],
+    ['lépés 12\u00a0345', 12345], ['lépés 8432,7', 8432], ['lépés 8432.123456', 8432], ['lépések 950', 950],
+    ['lépés 8432 lépés', 8432],
+  ])('%s', (line, count) => {
+    expect(parseLine(line)).toEqual({ ok: true, entry: { type: 'steps', count } })
+  })
+  test.each([['lépés', 'így írd'], ['lépés 0', '1 és'], ['lépés 999999', '1 és'], ['lépés 84 32', 'így írd']])(
+    '%s nem menthető', (line, message) => {
+      const result = parseLine(line)
+      expect(!result.ok && result.error).toContain(message)
+    },
+  )
+  test('más gyakorlat neve is kezdődhet így', () => {
+    expect(parseLine('lépcsőzés 3x10')).toMatchObject({ entry: { exercise: 'Lépcsőzés' } })
+    expect(parseLine('lépés oldalra 3x10')).toMatchObject({ entry: { exercise: 'Lépés oldalra' } })
+  })
+})

@@ -49,8 +49,8 @@ export function WeekView({ today }: { today: string }) {
             <section className="card in-progress" aria-label="Félkész hét">
               <p>
                 <strong>Ez a hét még nem teljes.</strong> Az előző hétnek is csak ugyanezeket a napjait nézi:{' '}
-                {week.comparedDays === 1 ? 'H' : `H–${DAY_LETTERS[week.comparedDays - 1]}`}. A mai kaja holnaptól
-                számít az átlagba.
+                {week.comparedDays === 1 ? 'H' : `H–${DAY_LETTERS[week.comparedDays - 1]}`}. A mai kaja és
+                lépésszám holnaptól számít az átlagba.
               </p>
             </section>
           )}
@@ -60,6 +60,7 @@ export function WeekView({ today }: { today: string }) {
             <AverageRow name="Kalória" unit="kcal" digits={0} current={week.current.kcal} previous={week.previous.kcal} />
             <AverageRow name="Fehérje" unit="g" digits={0} current={week.current.protein} previous={week.previous.protein} />
             <AverageRow name="Testsúly" unit="kg" digits={1} current={week.current.bodyWeight} previous={week.previous.bodyWeight} />
+            <AverageRow name="Lépésszám" unit="lépés" digits={0} current={week.current.steps} previous={week.previous.steps} />
             <p className="note">
               Csak a kitöltött napok számítanak. A fehérjénél az, ahol minden ételnél megadtad.
             </p>

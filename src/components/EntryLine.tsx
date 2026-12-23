@@ -1,5 +1,5 @@
 import type { Ref } from 'react'
-import { describeEntry } from '../describeEntry'
+import { describeEntry, fmt } from '../describeEntry'
 import type { ParseResult, ParsedEntry } from '../parser/parseLine'
 
 export function EntryText({ entry }: { entry: ParsedEntry }) {
@@ -21,6 +21,12 @@ export function ParsePreview({ result }: { result: ParseResult | null }) {
   ) : (
     <p className="hint">{result.error}</p>
   )
+}
+
+/** Naponta egy lépésszám lehet, ezért a felülírást előre jelezzük. */
+export function StepsNotice({ current }: { current: number | undefined }) {
+  if (current === undefined) return null
+  return <p className="hint">Erre a napra már van: {fmt(current)} lépés. Mentéskor az új kerül a helyére.</p>
 }
 
 type LineInputProps = {

@@ -122,3 +122,22 @@ test('az iPhone automatikus javítása ki van kapcsolva', async () => {
   expect(input.getAttribute('autocomplete')).toBe('off')
   expect(input.getAttribute('spellcheck')).toBe('false')
 })
+
+test('lépésszámnál jelzi, ha aznapra már van', async () => {
+  render(<QuickEntry save={okSave()} foods={foods} currentSteps={5000} />)
+  fireEvent.change(screen.getByLabelText('Mit rögzítesz?'), { target: { value: 'lépés 8432' } })
+  expect(screen.getByText(/Erre a napra már van: 5000 lépés/)).toBeTruthy()
+})
+
+test('a Beillesztés a vágólapról tölti ki a mezőt, hibánál üzen', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const readText = vi.fn(async () => ' lépés 8432\n')
+  Object.assign(navigator, { clipboard: { readText } })
+  const { input } = await setup()
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Beillesztés' })))
+  expect(input.value).toBe('lépés 8432')
+  readText.mockRejectedValueOnce(new Error('tiltva'))
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Beillesztés' })))
+  expect(screen.getByText(/Nem sikerült beilleszteni/)).toBeTruthy()
+  expect(input.value).toBe('lépés 8432')
+})

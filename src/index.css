@@ -478,3 +478,7 @@ footer {
 .card a {
   color: #a3e635;
 }
+
+.day-steps {
+  margin-top: 10px !important;
+}

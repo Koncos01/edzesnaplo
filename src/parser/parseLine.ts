@@ -47,7 +47,10 @@ export type FoodEntry = {
 
 export type BodyWeightEntry = { type: 'weight'; kg: number }
 
-export type ParsedEntry = WorkoutEntry | FoodEntry | BodyWeightEntry
+/** Naponta egy van belőle, lásd saveEntry. */
+export type StepsEntry = { type: 'steps'; count: number }
+
+export type ParsedEntry = WorkoutEntry | FoodEntry | BodyWeightEntry | StepsEntry
 
 /** Miért nem számolható az étel. Az `amount` a beírt mennyiség szövege, vagy üres. */
 export type FoodProblem =
@@ -70,6 +73,7 @@ const LIMITS = {
   grams: 10000,
   bodyKgMin: 20,
   bodyKgMax: 300,
+  steps: 200000,
 }
 
 const NUMBER = String.raw`\d+(?:[.,]\d+)?`
@@ -129,6 +133,9 @@ export function parseLine(input: string, findFoods: FoodLookup = () => []): Pars
   const [, keyword, rest = ''] = /^(kaja|suly|testsuly)(?![a-z])(.*)$/.exec(plain(line)) ?? []
   if (keyword === 'kaja') return parseFood(rest.trim(), line.slice(keyword.length).trim(), findFoods)
   if (keyword) return parseBodyWeight(rest.trim())
+  // Csak szám előtt kulcsszó, így a „lépés” más gyakorlat neve is lehet.
+  const steps = /^lepes(?:ek|szam)?\s*:?\s*(?=\d|$)(.*)$/.exec(plain(line))?.[1]
+  if (steps !== undefined && !/\dx\d|\d x \d/.test(steps)) return parseSteps(steps)
   return parseWorkout(line)
 }
 
@@ -140,6 +147,17 @@ function parseBodyWeight(text: string): ParseResult {
     return fail(`A testsúly ${LIMITS.bodyKgMin} és ${LIMITS.bodyKgMax} kg között lehet.`)
   }
   return { ok: true, entry: { type: 'weight', kg } }
+}
+
+function parseSteps(text: string): ParseResult {
+  // „8 432” és „8.432” ezres tagolás; a Parancsok app törtet is adhat: „8432,5”.
+  const match = /^(\d{1,3}(?:[ .]\d{3})+|\d+)(?:,\d+|(?<=\d{4})\.\d+)?(?: ?lepes)?$/.exec(text)
+  if (!match) return fail('A lépésszámot így írd: lépés 8432')
+  const count = Number(match[1]!.replace(/[ .]/g, ''))
+  if (count < 1 || count > LIMITS.steps) {
+    return fail(`A lépésszám 1 és ${LIMITS.steps} között lehet.`)
+  }
+  return { ok: true, entry: { type: 'steps', count } }
 }
 
 const FOOD_HELP = 'Az ételt így írd: kaja csirkemell, sült 200g vagy kaja 650 kcal 45f 60sz 20zs'
