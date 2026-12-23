@@ -39,13 +39,12 @@ export const db = new DiaryDb()
 export async function saveEntry(
   raw: string,
   parsed: ParsedEntry,
-  now = new Date(),
-  target = db,
+  { date, now = new Date(), target = db }: { date?: string; now?: Date; target?: DiaryDb } = {},
 ): Promise<Entry> {
   const entry: Entry = {
     ...parsed,
     id: crypto.randomUUID(),
-    date: toLocalDate(now),
+    date: date ?? toLocalDate(now),
     createdAt: now.getTime(),
     raw: raw.trim(),
   }
@@ -53,8 +52,38 @@ export async function saveEntry(
   return entry
 }
 
-export async function getLastEntry(target = db): Promise<Entry | undefined> {
-  return target.entries.orderBy('createdAt').last()
+/** Egy nap bejegyzései, a legfrissebb elöl. */
+export async function getDay(date: string, target = db): Promise<Entry[]> {
+  const entries = await target.entries.where('date').equals(date).sortBy('createdAt')
+  return entries.reverse()
+}
+
+/** Az eredeti bejegyzést lecseréli; az azonosító és a mentés időpontja megmarad. */
+export async function updateEntry(
+  original: Entry,
+  raw: string,
+  parsed: ParsedEntry,
+  date: string,
+  target = db,
+): Promise<Entry> {
+  const entry: Entry = {
+    ...parsed,
+    id: original.id,
+    date,
+    createdAt: original.createdAt,
+    raw: raw.trim(),
+  }
+  await target.entries.put(entry)
+  return entry
+}
+
+export async function deleteEntry(id: string, target = db): Promise<void> {
+  await target.entries.delete(id)
+}
+
+/** Törölt bejegyzés visszaállítása változatlan tartalommal. */
+export async function restoreEntry(entry: Entry, target = db): Promise<void> {
+  await target.entries.put(entry)
 }
 
 /** Megkéri a rendszert, hogy helyhiány esetén se törölje magától az adatokat. */

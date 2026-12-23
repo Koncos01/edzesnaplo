@@ -1,7 +1,9 @@
-import { QuickEntry } from './components/QuickEntry'
+import { DayView } from './components/DayView'
 import { UpdateBanner } from './components/UpdateBanner'
+import { useToday } from './hooks/useToday'
 
 export function App() {
+  const today = useToday()
   return (
     <div className="app">
       <header>
@@ -9,7 +11,7 @@ export function App() {
         <UpdateBanner />
       </header>
       <main>
-        <QuickEntry />
+        <DayView today={today} />
       </main>
       <footer>Verzió: {__APP_VERSION__}</footer>
     </div>

@@ -1,0 +1,157 @@
+import { useEffect, useState } from 'react'
+import { addDays, formatDay } from '../date'
+import { type Entry, getDay, restoreEntry, saveEntry } from '../db/db'
+import { describeEntry, fmt } from '../describeEntry'
+import { useLive } from '../hooks/useLive'
+import { type FoodTotals, sumFood } from '../stats/day'
+import { EditEntry } from './EditEntry'
+import { EntryText } from './EntryLine'
+import { QuickEntry } from './QuickEntry'
+
+const UNDO_MS = 10_000
+
+export function DayView({ today }: { today: string }) {
+  // null = a mai nap, éjfél után is mindig az aktuális.
+  const [selected, setSelected] = useState<string | null>(null)
+  const [editing, setEditing] = useState<Entry | null>(null)
+  const [deleted, setDeleted] = useState<Entry | null>(null)
+  const [undoFailed, setUndoFailed] = useState(false)
+
+  const date = selected ?? today
+  const isToday = date === today
+  const goTo = (day: string) => setSelected(day >= today ? null : day)
+  const { data: entries, failed } = useLive(date, () => getDay(date))
+
+  useEffect(() => {
+    if (!deleted || undoFailed) return
+    const timer = setTimeout(() => setDeleted(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [deleted, undoFailed])
+
+  const undo = async () => {
+    if (!deleted) return
+    try {
+      await restoreEntry(deleted)
+      goTo(deleted.date)
+      setDeleted(null)
+    } catch (error) {
+      console.error('Sikertelen visszaállítás:', error)
+      setUndoFailed(true)
+    }
+  }
+
+  return (
+    <>
+      {editing && (
+        <EditEntry
+          key={editing.id}
+          entry={editing}
+          today={today}
+          onCancel={() => setEditing(null)}
+          onSaved={(entry) => {
+            setEditing(null)
+            goTo(entry.date)
+          }}
+          onDeleted={(entry) => {
+            setEditing(null)
+            setUndoFailed(false)
+            setDeleted(entry)
+          }}
+        />
+      )}
+
+      {/* Csak elrejtjük, így szerkesztés közben sem vész el a félbehagyott sor. */}
+      <div hidden={!!editing}>
+        <QuickEntry
+          pastDate={isToday ? undefined : date}
+          save={(raw, parsed) => saveEntry(raw, parsed, { date: selected ?? undefined })}
+        />
+
+        <div className="pager">
+          <button type="button" className="secondary-button" aria-label="Előző nap" onClick={() => goTo(addDays(date, -1))}>
+            ‹
+          </button>
+          <div>
+            <h2>{isToday ? 'Ma' : date === addDays(today, -1) ? 'Tegnap' : 'Napi nézet'}</h2>
+            <p className="muted">{formatDay(date)}</p>
+          </div>
+          <button
+            type="button"
+            className="secondary-button"
+            aria-label="Következő nap"
+            disabled={isToday}
+            onClick={() => goTo(addDays(date, 1))}
+          >
+            ›
+          </button>
+        </div>
+
+        {failed && <p className="failure">A bejegyzéseket most nem sikerült beolvasni.</p>}
+        {entries && (
+          <>
+            <Totals totals={sumFood(entries)} />
+            {entries.length === 0 && <p className="muted">Ezen a napon még nincs bejegyzés.</p>}
+            <ul className="entry-list" aria-label="Bejegyzések">
+              {entries.map((entry) => (
+                <li key={entry.id}>
+                  <button type="button" onClick={() => setEditing(entry)}>
+                    <EntryText entry={entry} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        {deleted && (
+          <div className="undo-bar" role="status">
+            <p>
+              {undoFailed ? 'Nem sikerült visszaállítani, próbáld újra.' : `Törölve: ${describeEntry(deleted).title}`}
+            </p>
+            <button type="button" className="secondary-button" onClick={undo}>
+              Visszavonás
+            </button>
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
+function Totals({ totals }: { totals: FoodTotals | null }) {
+  if (!totals) {
+    return (
+      <section className="card" aria-label="Napi összeg">
+        <p className="muted">Nincs rögzített étel.</p>
+      </section>
+    )
+  }
+  const macros = [
+    ['Fehérje', totals.protein],
+    ['Szénhidrát', totals.carbs],
+    ['Zsír', totals.fat],
+  ] as const
+  const incomplete = macros.filter(([, m]) => m.grams !== null && m.missing > 0)
+  return (
+    <section className="card" aria-label="Napi összeg">
+      <dl className="totals">
+        <div>
+          <dt>kcal</dt>
+          <dd>{fmt(totals.kcal)}</dd>
+        </div>
+        {macros.map(([name, { grams }]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{grams === null ? '–' : `${fmt(grams)} g`}</dd>
+          </div>
+        ))}
+      </dl>
+      {incomplete.length > 0 && (
+        <p className="note">
+          Nem teljes:{' '}
+          {incomplete.map(([name, m]) => `${name.toLowerCase()} (${m.missing} ételnél hiányzik)`).join(', ')}
+        </p>
+      )}
+    </section>
+  )
+}

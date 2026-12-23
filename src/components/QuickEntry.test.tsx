@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Entry } from '../db/db'
 import type { ParsedEntry } from '../parser/parseLine'
@@ -14,10 +14,9 @@ const toEntry = (raw: string, parsed: ParsedEntry): Entry => ({
   ...parsed, raw, id: raw, date: '2026-12-24', createdAt: 1,
 })
 const okSave = () => vi.fn(async (raw: string, parsed: ParsedEntry) => toEntry(raw, parsed))
-const nothing = async () => undefined
 
-async function setup(save = okSave(), loadLast: () => Promise<Entry | undefined> = nothing) {
-  await act(async () => void render(<QuickEntry save={save} loadLast={loadLast} />))
+async function setup(save = okSave()) {
+  render(<QuickEntry save={save} />)
   const input = screen.getByLabelText<HTMLInputElement>('Mit rögzítesz?')
   const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Mentés' })
   const type = (value: string) => fireEvent.change(input, { target: { value } })
@@ -27,16 +26,16 @@ async function setup(save = okSave(), loadLast: () => Promise<Entry | undefined>
 test('üres mezőnél nincs hibaüzenet, és nem lehet menteni', async () => {
   const { button } = await setup()
   expect(button.disabled).toBe(true)
-  expect(document.querySelector('#preview')!.textContent).toBe('')
+  expect(document.querySelector('#quick-entry-preview')!.textContent).toBe('')
 })
 
 test('gépelés közben előnézet vagy hibaüzenet látszik', async () => {
   const { button, type } = await setup()
   type('húzódzkodás 4x8 +10')
-  expect(document.querySelector('#preview')!.textContent).toBe('Húzódzkodás: 4 szett × 8 ismétlés, +10 kg')
+  expect(document.querySelector('#quick-entry-preview')!.textContent).toBe('Húzódzkodás: 4 szett × 8 ismétlés, +10 kg')
   expect(button.disabled).toBe(false)
   type('húzódzkodás 3x8 2x6')
-  expect(document.querySelector('#preview')!.textContent).toContain('8,8,8,6,6')
+  expect(document.querySelector('#quick-entry-preview')!.textContent).toContain('8,8,8,6,6')
   expect(button.disabled).toBe(true)
 })
 
@@ -55,7 +54,7 @@ test('mentés után visszajelzés, üres mező és az utolsó bejegyzés', async
   expect(save).toHaveBeenCalledTimes(1)
   expect(input.value).toBe('')
   expect(button.disabled).toBe(true)
-  expect(screen.getByRole('region', { name: 'Utoljára mentve' }).textContent).toContain('Testsúly: 78,4 kg')
+  expect(document.querySelector('#quick-entry-preview')!.textContent).toBe('✓ ElmentveTestsúly: 78,4 kg')
   type('s')
   expect(screen.queryByText('✓ Elmentve')).toBeNull()
 })
@@ -69,7 +68,6 @@ test('sikertelen mentésnél a szöveg megmarad, és újra lehet próbálni', as
   fireEvent.click(button)
   await screen.findByText(/Nem sikerült menteni/)
   expect(input.value).toBe('súly 78,4')
-  expect(screen.queryByRole('region', { name: 'Utoljára mentve' })).toBeNull()
   fireEvent.click(button)
   await screen.findByText('✓ Elmentve')
   expect(screen.queryByText(/Nem sikerült menteni/)).toBeNull()
@@ -109,14 +107,9 @@ test('a mentés közben beírt új szöveg nem vész el', async () => {
   expect(input.value).toBe('muscle-up 5')
 })
 
-test('induláskor a korábban mentett bejegyzés látszik', async () => {
-  await setup(okSave(), async () => toEntry('súly 80', { type: 'weight', kg: 80 }))
-  await waitFor(() => expect(screen.getByRole('region').textContent).toContain('Testsúly: 80 kg'))
-})
-
-test('olvasási hibát nem hallgat el', async () => {
-  await setup(okSave(), async () => { throw new Error('hiba') })
-  expect(screen.getByText(/nem sikerült beolvasni/)).toBeTruthy()
+test('korábbi napnál kiírja, melyik napra kerül', () => {
+  render(<QuickEntry save={okSave()} pastDate="2026-12-22" />)
+  expect(screen.getByLabelText('Mit rögzítesz? 2026. dec. 22., kedd')).toBeTruthy()
 })
 
 test('az iPhone automatikus javítása ki van kapcsolva', async () => {

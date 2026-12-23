@@ -1,7 +1,7 @@
 import type { ParsedEntry } from './parser/parseLine'
 
 const number = new Intl.NumberFormat('hu', { useGrouping: false, maximumFractionDigits: 3 })
-const fmt = (n: number) => number.format(n)
+export const fmt = (n: number) => number.format(n)
 
 /** A bejegyzés olvasható magyar leírása az előnézethez és a listákhoz. */
 export function describeEntry(entry: ParsedEntry): { title: string; detail: string } {
