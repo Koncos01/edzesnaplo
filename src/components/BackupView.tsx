@@ -1,9 +1,9 @@
 import { type ChangeEvent, useRef, useState } from 'react'
 import { readBackup } from '../backup/backup'
-import { type Message, exportEntries } from '../backup/exportEntries'
+import { type Message, exportDiary } from '../backup/exportDiary'
 import { formatDay, toLocalDate } from '../date'
 import {
-  type Entry, type Snapshot, addMissingEntries, countMissing, getAll, getSnapshots, restoreSnapshot,
+  type DiaryData, type Snapshot, addMissing, findMissing, getDiaryData, getSnapshots, restoreSnapshot,
 } from '../db/db'
 import { useBackupStatus } from '../hooks/useBackupStatus'
 import { useLive } from '../hooks/useLive'
@@ -15,11 +15,18 @@ const REASONS: Record<Snapshot['reason'], string> = {
 
 const snapshotTime = new Intl.DateTimeFormat('hu', { dateStyle: 'medium', timeStyle: 'short' })
 
-type Pending = { entries: Entry[]; missing: number }
+type Pending = { data: DiaryData; missing: DiaryData }
+
+const size = (data: DiaryData) => data.entries.length + data.foods.length
+
+/** Például „12 bejegyzés és 3 étel”; az ételeket csak akkor említi, ha vannak. */
+const describeSize = ({ entries, foods }: DiaryData) =>
+  `${entries.length} bejegyzés${foods.length ? ` és ${foods.length} saját étel` : ''}`
 
 export function BackupView({ today }: { today: string }) {
   // Előre betöltjük, hogy koppintáskor a megosztás menü azonnal nyílhasson.
-  const { data: entries, failed } = useLive('all', () => getAll())
+  const { data, failed } = useLive('all', () => getDiaryData())
+  const entries = data?.entries
   const { lastExportAt, due } = useBackupStatus(today)
   const [message, setMessage] = useState<Message | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
@@ -44,7 +51,7 @@ export function BackupView({ today }: { today: string }) {
     }
   }
 
-  const exportAll = () => run(() => exportEntries(entries ?? []), 'Nem sikerült az export, próbáld újra.')
+  const exportAll = () => run(() => exportDiary(data!), 'Nem sikerült az export, próbáld újra.')
 
   const chooseFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -53,7 +60,7 @@ export function BackupView({ today }: { today: string }) {
     void run(async () => {
       const result = readBackup(await file.text())
       if (!result.ok) return { kind: 'failure', text: `${result.error} A naplód nem változott.` }
-      setPending({ entries: result.entries, missing: await countMissing(result.entries) })
+      setPending({ data: result.data, missing: await findMissing(result.data) })
       return null
     }, 'Nem sikerült beolvasni a fájlt. A naplód nem változott.')
     // Így ugyanaz a fájl újra kiválasztható.
@@ -63,9 +70,9 @@ export function BackupView({ today }: { today: string }) {
   const confirmImport = () =>
     run(async () => {
       if (!pending) return null
-      const added = await addMissingEntries(pending.entries)
+      const added = await addMissing(pending.data)
       setPending(null)
-      return { kind: 'success', text: `✓ ${added} bejegyzés bekerült.` }
+      return { kind: 'success', text: `✓ ${describeSize(added)} bekerült.` }
     }, 'Nem sikerült az import. A naplód nem változott.')
 
   const confirmRestore = (id: number) =>
@@ -83,8 +90,8 @@ export function BackupView({ today }: { today: string }) {
           Utolsó export: {lastExportAt === null ? 'még nem volt' : formatDay(toLocalDate(new Date(lastExportAt)))}
         </p>
         {due && <p className="hint">Legalább 7 napja nem készült mentés. Ideje exportálni.</p>}
-        <button type="button" className="primary-button" onClick={exportAll} disabled={busy || !entries?.length}>
-          Exportálás{entries ? ` (${entries.length} bejegyzés)` : ''}
+        <button type="button" className="primary-button" onClick={exportAll} disabled={busy || !data || size(data) === 0}>
+          Exportálás{data ? ` (${describeSize(data)})` : ''}
         </button>
         <p className="note">
           A megosztás menüben válaszd a „Mentés a Fájlokba” lehetőséget. Ha törlöd az appot az iPhone-ról, csak
@@ -102,30 +109,30 @@ export function BackupView({ today }: { today: string }) {
         {pending && (
           <>
             <p>
-              A fájlban <strong>{pending.entries.length} bejegyzés</strong> van.{' '}
-              {pending.missing > 0 ? (
+              A fájlban <strong>{describeSize(pending.data)}</strong> van.{' '}
+              {size(pending.missing) > 0 ? (
                 <>
-                  Bekerül: <strong>{pending.missing} új</strong>.
+                  Bekerül: <strong>{describeSize(pending.missing)}</strong>.
                 </>
               ) : (
                 'Nincs köztük új, nincs mit importálni.'
               )}
-              {pending.missing > 0 && pending.missing < pending.entries.length &&
-                ` Már megvan, ezért kimarad: ${pending.entries.length - pending.missing}.`}
+              {size(pending.missing) > 0 && size(pending.missing) < size(pending.data) &&
+                ` Már megvan, ezért kimarad: ${size(pending.data) - size(pending.missing)}.`}
             </p>
             <div className="button-row">
-              {pending.missing > 0 && (
+              {size(pending.missing) > 0 && (
                 <button type="button" className="primary-button" onClick={confirmImport} disabled={busy}>
                   Importálás
                 </button>
               )}
               <button type="button" className="secondary-button" onClick={() => setPending(null)} disabled={busy}>
-                {pending.missing > 0 ? 'Mégse' : 'Rendben'}
+                {size(pending.missing) > 0 ? 'Mégse' : 'Rendben'}
               </button>
             </div>
           </>
         )}
-        <p className="note">Az import csak a hiányzó bejegyzéseket adja hozzá, a meglévőket nem módosítja.</p>
+        <p className="note">Az import csak a hiányzó bejegyzéseket és ételeket adja hozzá, a meglévőket nem módosítja.</p>
       </section>
 
       {!!snapshots?.length && (
@@ -135,7 +142,7 @@ export function BackupView({ today }: { today: string }) {
             Import és visszaállítás előtt maguktól készülnek, az utolsó 5 marad meg. Csak az iPhone-odon vannak,
             ezért az exportot nem helyettesítik.
           </p>
-          {snapshots.map(({ id, createdAt, reason, entries: saved }) => (
+          {snapshots.map(({ id, createdAt, reason, entries: saved, foods }) => (
             <div key={id} className="snapshot">
               <p>
                 <strong>{snapshotTime.format(createdAt)}</strong>
@@ -146,7 +153,10 @@ export function BackupView({ today }: { today: string }) {
                 <>
                   <p className="hint">
                     A mostani {entries?.length ?? 0} bejegyzés helyére ez a {saved.length} kerül. Előtte a mostaniról
-                    is készül pillanatkép.
+                    is készül pillanatkép.{' '}
+                    {foods
+                      ? 'A saját ételeid is a pillanatkép állapotára állnak vissza.'
+                      : 'A saját ételeid nem változnak.'}
                   </p>
                   <div className="button-row">
                     <button type="button" className="primary-button" onClick={() => confirmRestore(id)} disabled={busy}>

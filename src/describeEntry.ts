@@ -3,6 +3,8 @@ import type { ParsedEntry } from './parser/parseLine'
 const number = new Intl.NumberFormat('hu', { useGrouping: false, maximumFractionDigits: 3 })
 export const fmt = (n: number) => number.format(n)
 
+export const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase('hu') + text.slice(1)
+
 /** A bejegyzés olvasható magyar leírása az előnézethez és a listákhoz. */
 export function describeEntry(entry: ParsedEntry): { title: string; detail: string } {
   if (entry.type === 'weight') return { title: 'Testsúly', detail: `${fmt(entry.kg)} kg` }
@@ -15,8 +17,9 @@ export function describeEntry(entry: ParsedEntry): { title: string; detail: stri
     ] as const
     const given = macros.flatMap(([name, grams]) => (grams === null ? [] : `${fmt(grams)} g ${name}`))
     const missing = macros.flatMap(([name, grams]) => (grams === null ? name : []))
+    const items = entry.items?.map((item) => `${capitalize(item.name)} ${fmt(item.amount)} ${item.unit}`)
     return {
-      title: 'Kaja',
+      title: items?.length ? items.join(' + ') : 'Kaja',
       detail:
         [`${fmt(entry.kcal)} kcal`, ...given].join(', ') +
         (missing.length ? ` (nincs megadva: ${missing.join(', ')})` : ''),

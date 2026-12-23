@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { createBackup } from '../backup/backup'
-import { addMissingEntries, db, deleteEntry, getBackupInfo, saveEntry, setLastExport, updateEntry } from '../db/db'
+import { addMissing, db, deleteEntry, getBackupInfo, saveEntry, setLastExport, updateEntry } from '../db/db'
 import { parseLine } from '../parser/parseLine'
 import { BackupView } from './BackupView'
 
@@ -63,14 +63,14 @@ test('megszakított vagy hibás exportnál nem írja át a dátumot', async () =
 test('import: előbb darabszám, csak a hiányzó kerül be, a meglévő nem változik', async () => {
   const kept = await add('súly 78,4')
   const lost = await add('kaja 650 kcal')
-  const { json } = createBackup([kept, lost])
+  const { json } = createBackup({ entries: [kept, lost], foods: [] })
   await deleteEntry(lost.id)
   const edited = await updateEntry(kept, 'súly 79', parsed('súly 79'), TODAY)
 
   render(<BackupView today={TODAY} />)
   await choose(json)
   const section = screen.getByRole('region', { name: 'Importálás' })
-  await waitFor(() => expect(section.textContent).toContain('2 bejegyzés van. Bekerül: 1 új. Már megvan, ezért kimarad: 1.'))
+  await waitFor(() => expect(section.textContent).toContain('2 bejegyzés van. Bekerül: 1 bejegyzés. Már megvan, ezért kimarad: 1.'))
   expect(await db.entries.count()).toBe(1)
 
   await click('Importálás')
@@ -85,7 +85,7 @@ test('import: előbb darabszám, csak a hiányzó kerül be, a meglévő nem vá
 
 test('hibás fájlnál és a Mégse gombnál semmi sem változik', async () => {
   const entry = await add('súly 78,4')
-  const { json } = createBackup([{ ...entry, id: 'uj' }])
+  const { json } = createBackup({ entries: [{ ...entry, id: 'uj' }], foods: [] })
   render(<BackupView today={TODAY} />)
   await choose(json.replace('78.4', '"sok"'))
   await screen.findByText('A fájl 1. bejegyzése hibás. A naplód nem változott.')
@@ -104,7 +104,7 @@ test('ha import közben hiba történik, semmi sem kerül be', async () => {
   }
   db.entries.hook('creating', failSecond)
   render(<BackupView today={TODAY} />)
-  await choose(createBackup([{ ...entry, id: 'a' }, { ...entry, id: 'b' }]).json)
+  await choose(createBackup({ entries: [{ ...entry, id: 'a' }, { ...entry, id: 'b' }], foods: [] }).json)
   await screen.findByRole('button', { name: 'Importálás' })
   await click('Importálás')
   await screen.findByText('Nem sikerült az import. A naplód nem változott.')
@@ -115,7 +115,7 @@ test('ha import közben hiba történik, semmi sem kerül be', async () => {
 
 test('pillanatkép visszaállítása csak megerősítés után', async () => {
   const entry = await add('súly 78,4')
-  await addMissingEntries([{ ...entry, id: 'uj' }])
+  await addMissing({ entries: [{ ...entry, id: 'uj' }], foods: [] })
   render(<BackupView today={TODAY} />)
   const section = await screen.findByRole('region', { name: 'Pillanatképek' })
   expect(section.textContent).toContain('1 bejegyzés, import előtt')

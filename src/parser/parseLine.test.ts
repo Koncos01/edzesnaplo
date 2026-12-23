@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'vitest'
+import type { Food } from '../foods/food'
+import { createFoodIndex } from '../foods/foodIndex'
 import { parseLine, toExerciseKey } from './parseLine'
 
 function entry(line: string) {
@@ -172,5 +174,78 @@ describe('segítő hibaüzenetek', () => {
   })
   test('óriási számoktól sem akad el', () => {
     expect(error('húzódzkodás 999999999x8 2x6')).toContain('Ezt nem értem')
+  })
+})
+
+describe('kaja névből és mennyiségből', () => {
+  const foods: Food[] = [
+    { id: 'mell', name: 'csirkemell, sült', kcal: 165, protein: 31.02, carbs: 0, fat: 3.57 },
+    { id: 'tojas', name: 'tojás, nyers', kcal: 143, protein: 12.56, carbs: 0.72, fat: 9.51, pieceGrams: 50 },
+    { id: 'tej', name: 'tej 2,8%', kcal: 56, protein: 3, carbs: 4.7, fat: 2.8, gramsPerMl: 1.03 },
+    { id: 'suti', name: 'süti', kcal: 400, protein: null, carbs: 50, fat: null },
+  ]
+  const index = createFoodIndex(foods)
+  const parse = (line: string) => parseLine(line, index.match)
+
+  test('grammból számol, és eltárolja a tételt', () => {
+    const values = { kcal: 330, protein: 62, carbs: 0, fat: 7.1 }
+    expect(parse('kaja csirkemell, sült 200g')).toEqual({
+      ok: true,
+      entry: {
+        type: 'food', ...values,
+        items: [{ foodId: 'mell', name: 'csirkemell, sült', amount: 200, unit: 'g', grams: 200, ...values }],
+      },
+    })
+  })
+
+  test.each([
+    ['kaja csirkemell 200 g', 330],
+    ['Kaja CSIRKEMELL200G', 330],
+    ['kaja 200g csirkemell', 330],
+    ['kaja 20 dkg csirkemell', 330],
+    ['kaja csirkemell 0,2 kg', 330],
+    ['kaja tojás 2 db', 143],
+    ['kaja 2 db tojás', 143],
+    ['kaja tej 2,8% 2 dl', 115],
+    ['kaja tej 2,8% 200ml', 115],
+    ['kaja tej 2,8% 0,2 l', 115],
+    ['kaja tej 2,8% 100g', 56],
+  ])('%s', (line, kcal) => {
+    expect(parse(line)).toMatchObject({ ok: true, entry: { kcal } })
+  })
+
+  test('a hiányzó makró hiányzó marad, nem 0', () => {
+    expect(parse('kaja süti 50g')).toMatchObject({ entry: { kcal: 200, protein: null, carbs: 25, fat: null } })
+  })
+
+  test('a megadott kalória elsőbbséget élvez', () => {
+    expect(parse('kaja 650 kcal 45f')).toEqual({ ok: true, entry: { type: 'food', kcal: 650, protein: 45, carbs: null, fat: null } })
+  })
+
+  test('több találatnál választani kell', () => {
+    const more = createFoodIndex([...foods, { ...foods[0]!, id: 'nyers', name: 'csirkemell, nyers' }])
+    const result = parseLine('kaja csirkemell 200g', more.match)
+    expect(result).toMatchObject({ ok: false, food: { kind: 'choose', amount: '200 g' } })
+    expect(parseLine('kaja csirkemell, nyers 200g', more.match).ok).toBe(true)
+  })
+
+  test('ismeretlen ételt nem találgat', () => {
+    expect(parse('kaja Túrós Lepény 150g')).toMatchObject({
+      ok: false, food: { kind: 'unknown', name: 'Túrós Lepény', amount: '150 g' },
+    })
+  })
+
+  test.each([
+    ['kaja csirkemell', 'Hiányzik a mennyiség'],
+    ['kaja valami 2', 'Hiányzik a mértékegység'],
+    ['kaja csirkemell 2 db', 'hány gramm egy darab'],
+    ['kaja csirkemell 2 dl', 'dl-ben'],
+    ['kaja csirkemell 0 g', 'nagyobb 0-nál'],
+    ['kaja csirkemell 200 kg', 'legfeljebb 10 kg'],
+    ['kaja 200 g', 'Ezt nem értem'],
+    ['csirkemell 200g', 'kaja csirkemell 200g'],
+  ])('%s → %s', (line, message) => {
+    const result = parse(line)
+    expect(!result.ok && result.error).toContain(message)
   })
 })

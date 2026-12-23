@@ -3,8 +3,8 @@ import Dexie from 'dexie'
 import { afterEach, describe, expect, test } from 'vitest'
 import { parseLine } from '../parser/parseLine'
 import {
-  DiaryDb, SCHEMA_VERSIONS, addMissingEntries, deleteEntry, getDay, getSnapshots, restoreEntry, restoreSnapshot,
-  saveEntry, updateEntry,
+  DiaryDb, SCHEMA_VERSIONS, addMissing, deleteEntry, getDay, getFoodUsage, getOwnFoods, getSnapshots, removeFood,
+  resetFood, restoreEntry, restoreSnapshot, saveEntry, saveFood, updateEntry,
 } from './db'
 
 const NAME = 'teszt'
@@ -71,7 +71,7 @@ describe('pillanatkép', () => {
   test('import előtt készül, és pontosan visszaállítja a korábbi állapotot', async () => {
     const target = new DiaryDb(NAME)
     const before = [await add(target, 'súly 78,4'), await add(target, 'kaja 650 kcal')]
-    await addMissingEntries([{ ...before[0]!, id: 'uj' }], target)
+    await addMissing({ entries: [{ ...before[0]!, id: 'uj' }], foods: [] }, target)
     const [snapshot] = await getSnapshots(target)
     expect(snapshot!.reason).toBe('import')
     expect(byId(snapshot!.entries)).toEqual(byId(before))
@@ -90,9 +90,9 @@ describe('pillanatkép', () => {
   test('ha nincs mit importálni vagy üres a napló, nem készül', async () => {
     const target = new DiaryDb(NAME)
     const entry = await add(target, 'súly 78')
-    await addMissingEntries([entry], target)
+    await addMissing({ entries: [entry], foods: [] }, target)
     await target.entries.clear()
-    await addMissingEntries([entry], target)
+    await addMissing({ entries: [entry], foods: [] }, target)
     expect(await getSnapshots(target)).toEqual([])
     target.close()
   })
@@ -100,7 +100,7 @@ describe('pillanatkép', () => {
   test('az utolsó 5 marad meg, a legrégebbi is visszaállítható', async () => {
     const target = new DiaryDb(NAME)
     const entry = await add(target, 'súly 78')
-    for (let i = 1; i <= 7; i++) await addMissingEntries([{ ...entry, id: `uj-${i}` }], target)
+    for (let i = 1; i <= 7; i++) await addMissing({ entries: [{ ...entry, id: `uj-${i}` }], foods: [] }, target)
     const snapshots = await getSnapshots(target)
     expect(snapshots.map((s) => s.entries.length)).toEqual([7, 6, 5, 4, 3])
     await restoreSnapshot(snapshots.at(-1)!.id, target)
@@ -128,6 +128,7 @@ describe('az adatbázis változtatása nem törölhet adatot', () => {
     { version: 1, stores: { entries: 'id, date, createdAt' } },
     { version: 2, stores: { meta: 'key' } },
     { version: 3, stores: { snapshots: '++id' } },
+    { version: 4, stores: { foods: 'id' } },
   ]
 
   test('a kiadott verziók változatlanok', () => {
@@ -153,5 +154,57 @@ describe('az adatbázis változtatása nem törölhet adatot', () => {
     const current = new DiaryDb(NAME)
     expect(await current.entries.orderBy('createdAt').toArray()).toEqual(rows)
     current.close()
+  })
+})
+
+describe('saját ételek', () => {
+  const builtIn = { id: 'alap:vaj', name: 'vaj', kcal: 717, protein: 0.9, carbs: 0.1, fat: 81 }
+  const mine = { ...builtIn, id: 'sajat:1', name: 'saját vaj' }
+
+  test('az étel módosítása és törlése nem írja át a régi bejegyzést', async () => {
+    const target = new DiaryDb(NAME)
+    await saveFood(mine, target)
+    const result = parseLine('kaja saját vaj 10g', () => [mine])
+    if (!result.ok) throw new Error(result.error)
+    const entry = await saveEntry('kaja saját vaj 10g', result.entry, { target })
+    await saveFood({ ...mine, kcal: 1 }, target)
+    await removeFood(mine, target)
+    expect(await target.entries.toArray()).toEqual([entry])
+    expect(entry).toMatchObject({ kcal: 72, items: [{ foodId: 'sajat:1' }] })
+    expect(await getFoodUsage(target)).toEqual(new Map([['sajat:1', entry.createdAt]]))
+    target.close()
+  })
+
+  test('a törlés visszavonható; beépítettnél csak elrejtés', async () => {
+    const target = new DiaryDb(NAME)
+    const saved = await saveFood(mine, target)
+    await resetFood(mine.id, await removeFood(mine, target), target)
+    expect(await getOwnFoods(target)).toEqual([saved])
+    const before = await removeFood(builtIn, target)
+    expect(await target.foods.get(builtIn.id)).toMatchObject({ hidden: true })
+    await resetFood(builtIn.id, before, target)
+    expect(await target.foods.get(builtIn.id)).toBeUndefined()
+    target.close()
+  })
+
+  test('import nem ír felül ételt; a pillanatkép az ételeket is visszaállítja', async () => {
+    const target = new DiaryDb(NAME)
+    const saved = await saveFood(mine, target)
+    const added = await addMissing({ entries: [], foods: [{ ...saved, kcal: 1 }, { ...saved, id: 'sajat:2' }] }, target)
+    expect(added.foods.map((f) => f.id)).toEqual(['sajat:2'])
+    expect(await target.foods.get('sajat:1')).toEqual(saved)
+    const [snapshot] = await getSnapshots(target)
+    await restoreSnapshot(snapshot!.id, target)
+    expect(await getOwnFoods(target)).toEqual([saved])
+    target.close()
+  })
+
+  test('a régi, ételek nélküli pillanatkép visszaállítása nem törli az ételeket', async () => {
+    const target = new DiaryDb(NAME)
+    const saved = await saveFood(mine, target)
+    const id = await target.snapshots.add({ createdAt: 1, reason: 'import', entries: [] })
+    await restoreSnapshot(id, target)
+    expect(await getOwnFoods(target)).toEqual([saved])
+    target.close()
   })
 })

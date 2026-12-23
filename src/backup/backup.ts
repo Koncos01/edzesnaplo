@@ -1,19 +1,21 @@
 import { addDays, isValidDate, toLocalDate } from '../date'
-import type { Entry } from '../db/db'
-import { type ParsedEntry, toExerciseKey } from '../parser/parseLine'
+import type { DiaryData, Entry } from '../db/db'
+import type { OwnFood } from '../foods/food'
+import { AMOUNT_UNITS, type FoodItem, type ParsedEntry, toExerciseKey } from '../parser/parseLine'
 
 const APP = 'edzesnaplo'
-// Új adatfajta (pl. ételadatbázis, lépésszám) bevezetésekor emelni kell.
-const FORMAT_VERSION = 1
+// Új adatfajta bevezetésekor emelni kell. A régebbi formátumok mindig olvashatók maradnak.
+// 1: bejegyzések; 2: saját ételek és névből számolt ételek (0.7.0).
+const FORMAT_VERSION = 2
 const REMIND_AFTER_DAYS = 7
 
-export type BackupResult = { ok: true; entries: Entry[] } | { ok: false; error: string }
+export type BackupResult = { ok: true; data: DiaryData } | { ok: false; error: string }
 
-export function createBackup(entries: readonly Entry[], now = new Date()): { name: string; json: string } {
+export function createBackup({ entries, foods }: DiaryData, now = new Date()): { name: string; json: string } {
   return {
     name: `edzesnaplo-${toLocalDate(now)}.json`,
     json: JSON.stringify(
-      { app: APP, formatVersion: FORMAT_VERSION, exportedAt: now.toISOString(), entries },
+      { app: APP, formatVersion: FORMAT_VERSION, exportedAt: now.toISOString(), entries, foods },
       null,
       2,
     ),
@@ -44,7 +46,18 @@ export function readBackup(json: string): BackupResult {
     if (!entry) return { ok: false, error: `A fájl ${index + 1}. bejegyzése hibás.` }
     if (!entries.has(entry.id)) entries.set(entry.id, entry)
   }
-  return { ok: true, entries: [...entries.values()] }
+
+  // Az 1. formátumban még nem voltak ételek.
+  const foods = new Map<string, OwnFood>()
+  if (data.formatVersion >= 2) {
+    if (!Array.isArray(data.foods)) return { ok: false, error: 'A mentésből hiányzik az ételek listája.' }
+    for (const [index, item] of data.foods.entries()) {
+      const food = readFood(item)
+      if (!food) return { ok: false, error: `A fájl ${index + 1}. étele hibás.` }
+      if (!foods.has(food.id)) foods.set(food.id, food)
+    }
+  }
+  return { ok: true, data: { entries: [...entries.values()], foods: [...foods.values()] } }
 }
 
 /** Emlékeztessen-e: 7 napja volt az utolsó export, vagy ha még nem volt, az első bejegyzés. */
@@ -74,15 +87,45 @@ function readEntry(item: unknown): Entry | null {
   return parsed && { ...parsed, id, date, createdAt, raw }
 }
 
+function readFood(item: unknown): OwnFood | null {
+  if (!isObject(item)) return null
+  const { id, name, kcal, protein, carbs, fat, updatedAt, pieceGrams, gramsPerMl, hidden } = item
+  if (!isText(id) || !isText(name) || !isAmount(updatedAt) || !isAmount(kcal)) return null
+  if (!isAmountOrNull(protein) || !isAmountOrNull(carbs) || !isAmountOrNull(fat)) return null
+  if (![pieceGrams, gramsPerMl].every((v) => v === undefined || (isAmount(v) && v > 0))) return null
+  if (hidden !== undefined && hidden !== true) return null
+  const { aliases, originalName, category, source } = item
+  if (![originalName, category, source].every((v) => v === undefined || typeof v === 'string')) return null
+  if (aliases !== undefined && !(Array.isArray(aliases) && aliases.every(isText))) return null
+  // A hiányzó mezők hiányozzanak a visszaolvasott ételből is.
+  const optional = { pieceGrams, gramsPerMl, aliases, originalName, category, source, hidden }
+  const given = Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined))
+  return { id, name, kcal, protein, carbs, fat, ...given, updatedAt }
+}
+
+function readItems(items: unknown): FoodItem[] | null {
+  if (!Array.isArray(items) || items.length === 0) return null
+  const valid = items.flatMap((item: unknown): FoodItem[] => {
+    if (!isObject(item)) return []
+    const { foodId, name, amount, grams, kcal, protein, carbs, fat } = item
+    const unit = AMOUNT_UNITS.find((u) => u === item.unit)
+    if (!isText(foodId) || !isText(name) || !unit || !isAmount(amount) || !isAmount(grams)) return []
+    if (!isAmount(kcal) || !isAmountOrNull(protein) || !isAmountOrNull(carbs) || !isAmountOrNull(fat)) return []
+    return [{ foodId, name, amount, unit, grams, kcal, protein, carbs, fat }]
+  })
+  return valid.length === items.length ? valid : null
+}
+
 function readParsed(item: Obj): ParsedEntry | null {
   if (item.type === 'weight') {
     return isAmount(item.kg) && item.kg > 0 ? { type: 'weight', kg: item.kg } : null
   }
   if (item.type === 'food') {
     const { kcal, protein, carbs, fat } = item
-    return isAmount(kcal) && isAmountOrNull(protein) && isAmountOrNull(carbs) && isAmountOrNull(fat)
-      ? { type: 'food', kcal, protein, carbs, fat }
-      : null
+    if (!isAmount(kcal) || !isAmountOrNull(protein) || !isAmountOrNull(carbs) || !isAmountOrNull(fat)) return null
+    if (item.items === undefined) return { type: 'food', kcal, protein, carbs, fat }
+    const items = readItems(item.items)
+    return items && { type: 'food', kcal, protein, carbs, fat, items }
   }
   if (item.type === 'workout') {
     const { exercise, sets } = item

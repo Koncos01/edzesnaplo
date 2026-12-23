@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { toLocalDate } from '../date'
+import { type Food, type OwnFood, foodOrigin } from '../foods/food'
 import type { ParsedEntry } from '../parser/parseLine'
 
 export type Entry = ParsedEntry & {
@@ -18,9 +19,6 @@ export type Entry = ParsedEntry & {
  * SZABÁLY: kiadott verziót nem írunk át és nem törlünk. Változtatáskor új, nagyobb
  * számú verzió kerül a lista végére. Tábla nem törölhető (null érték tilos), és
  * a db.test.ts-be is felkerül az új verzió. A tesztek hibája megállítja a kirakást.
- *
- * Később így bővíthető: a saját ételadatbázis és a napi lépésszám is új tábla
- * lehet egy új verzióban, a meglévő bejegyzések átírása nélkül.
  */
 export const SCHEMA_VERSIONS: { version: number; stores: Record<string, string> }[] = [
   { version: 1, stores: { entries: 'id, date, createdAt' } },
@@ -28,6 +26,8 @@ export const SCHEMA_VERSIONS: { version: number; stores: Record<string, string> 
   { version: 2, stores: { meta: 'key' } },
   // A napló korábbi állapotai, import és visszaállítás előttről.
   { version: 3, stores: { snapshots: '++id' } },
+  // Csak a saját és a javított ételek; a beépített lista az app része (src/foods/catalog.ts).
+  { version: 4, stores: { foods: 'id' } },
 ]
 
 export const DB_NAME = 'edzesnaplo'
@@ -38,7 +38,12 @@ export type Snapshot = {
   /** Mi előtt készült. */
   reason: 'import' | 'restore'
   entries: Entry[]
+  /** A 0.7.0 előtt készült pillanatképekből hiányzik; ilyenkor az ételek változatlanok maradnak. */
+  foods?: OwnFood[]
 }
+
+/** Minden, ami az exportba kerül. */
+export type DiaryData = { entries: Entry[]; foods: OwnFood[] }
 
 const KEPT_SNAPSHOTS = 5
 
@@ -46,6 +51,7 @@ export class DiaryDb extends Dexie {
   entries!: Table<Entry, string>
   meta!: Table<{ key: string; value: number }, string>
   snapshots!: Table<Snapshot, number, Omit<Snapshot, 'id'>>
+  foods!: Table<OwnFood, string>
 
   constructor(name = DB_NAME) {
     super(name)
@@ -114,31 +120,43 @@ export async function getAll(target = db): Promise<Entry[]> {
   return target.entries.orderBy('createdAt').toArray()
 }
 
-/** Hány bejegyzés hiányzik a naplóból a megadottak közül. */
-export async function countMissing(entries: readonly Entry[], target = db): Promise<number> {
-  const existing = await target.entries.bulkGet(entries.map((e) => e.id))
-  return existing.filter((e) => !e).length
+export async function getDiaryData(target = db): Promise<DiaryData> {
+  const [entries, foods] = await Promise.all([getAll(target), getOwnFoods(target)])
+  return { entries, foods }
+}
+
+/** Ami a megadott adatokból még nincs meg. A meglévőt soha nem cseréli le. */
+export async function findMissing(data: DiaryData, target = db): Promise<DiaryData> {
+  const [entries, foods] = await Promise.all([
+    target.entries.bulkGet(data.entries.map((e) => e.id)),
+    target.foods.bulkGet(data.foods.map((f) => f.id)),
+  ])
+  return {
+    entries: data.entries.filter((_, i) => !entries[i]),
+    foods: data.foods.filter((_, i) => !foods[i]),
+  }
 }
 
 /**
  * Csak a hiányzókat adja hozzá, előtte pillanatképet készít. Egy tranzakcióban fut:
  * hiba esetén semmi sem változik.
  */
-export async function addMissingEntries(entries: readonly Entry[], target = db): Promise<number> {
-  return target.transaction('rw', target.entries, target.snapshots, async () => {
-    const existing = await target.entries.bulkGet(entries.map((e) => e.id))
-    const missing = entries.filter((_, i) => !existing[i])
-    if (missing.length) await takeSnapshot('import', target)
-    await target.entries.bulkAdd(missing)
-    return missing.length
+export async function addMissing(data: DiaryData, target = db): Promise<DiaryData> {
+  return target.transaction('rw', target.entries, target.snapshots, target.foods, async () => {
+    const missing = await findMissing(data, target)
+    if (missing.entries.length || missing.foods.length) await takeSnapshot('import', target)
+    await target.entries.bulkAdd(missing.entries)
+    await target.foods.bulkAdd(missing.foods)
+    return missing
   })
 }
 
 /** Csak tranzakcióból hívható. Üres naplóról nem készít pillanatképet. */
 async function takeSnapshot(reason: Snapshot['reason'], target: DiaryDb): Promise<void> {
   const entries = await target.entries.toArray()
-  if (!entries.length) return
-  await target.snapshots.add({ createdAt: Date.now(), reason, entries })
+  const foods = await target.foods.toArray()
+  if (!entries.length && !foods.length) return
+  await target.snapshots.add({ createdAt: Date.now(), reason, entries, foods })
   const ids = await target.snapshots.orderBy('id').primaryKeys()
   await target.snapshots.bulkDelete(ids.slice(0, -KEPT_SNAPSHOTS))
 }
@@ -150,14 +168,57 @@ export async function getSnapshots(target = db): Promise<Snapshot[]> {
 
 /** A naplót a pillanatkép állapotára cseréli. Előtte a mostaniról is készül egy. */
 export async function restoreSnapshot(id: number, target = db): Promise<number> {
-  return target.transaction('rw', target.entries, target.snapshots, async () => {
+  return target.transaction('rw', target.entries, target.snapshots, target.foods, async () => {
     const snapshot = await target.snapshots.get(id)
     if (!snapshot) throw new Error('Ez a pillanatkép már nincs meg.')
     await takeSnapshot('restore', target)
     await target.entries.clear()
     await target.entries.bulkAdd(snapshot.entries)
+    if (snapshot.foods) {
+      await target.foods.clear()
+      await target.foods.bulkAdd(snapshot.foods)
+    }
     return snapshot.entries.length
   })
+}
+
+export async function getOwnFoods(target = db): Promise<OwnFood[]> {
+  return target.foods.toArray()
+}
+
+/** Új étel felvétele vagy meglévő módosítása. A korábbi bejegyzéseket nem érinti. */
+export async function saveFood(food: Food, target = db): Promise<OwnFood> {
+  const own: OwnFood = { ...food, updatedAt: Date.now() }
+  await target.foods.put(own)
+  return own
+}
+
+/** A saját étel törlődik, a beépítettet csak elrejti. Visszaadja a korábbi sort a visszavonáshoz. */
+export async function removeFood(food: Food, target = db): Promise<OwnFood | undefined> {
+  return target.transaction('rw', target.foods, async () => {
+    const before = await target.foods.get(food.id)
+    if (foodOrigin(food.id) === 'sajat') await target.foods.delete(food.id)
+    else await target.foods.put({ ...food, updatedAt: Date.now(), hidden: true })
+    return before
+  })
+}
+
+/** Visszaállítja a korábbi sort; ha nem volt, a beépített étel lesz érvényes. */
+export async function resetFood(id: string, before: OwnFood | undefined, target = db): Promise<void> {
+  if (before) await target.foods.put(before)
+  else await target.foods.delete(id)
+}
+
+/** Az ételek utolsó használata a bejegyzések alapján. */
+export async function getFoodUsage(target = db): Promise<Map<string, number>> {
+  const usedAt = new Map<string, number>()
+  await target.entries.each((entry) => {
+    if (entry.type !== 'food') return
+    for (const { foodId } of entry.items ?? []) {
+      usedAt.set(foodId, Math.max(usedAt.get(foodId) ?? 0, entry.createdAt))
+    }
+  })
+  return usedAt
 }
 
 const LAST_EXPORT = 'lastExportAt'

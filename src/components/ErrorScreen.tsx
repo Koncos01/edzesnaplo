@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'react'
-import { type Message, exportEntries } from '../backup/exportEntries'
-import { type Entry, getAll } from '../db/db'
+import { type Message, exportDiary } from '../backup/exportDiary'
+import { type DiaryData, getDiaryData } from '../db/db'
 import { ErrorBoundary } from './ErrorBoundary'
 import { UpdateBanner } from './UpdateBanner'
 
 /** Szándékosan egyszerű, és nem használja a többi képernyőt, hogy velük együtt ne romoljon el. */
 export function ErrorScreen() {
-  const [entries, setEntries] = useState<Entry[]>()
+  const [data, setData] = useState<DiaryData>()
   const [message, setMessage] = useState<Message | null>(null)
 
   useEffect(() => {
-    getAll().then(setEntries, (error: unknown) => {
+    getDiaryData().then(setData, (error: unknown) => {
       console.error('Sikertelen olvasás:', error)
       setMessage({ kind: 'failure', text: 'A bejegyzéseket most nem sikerült beolvasni.' })
     })
@@ -35,10 +35,10 @@ export function ErrorScreen() {
           <button
             type="button"
             className="secondary-button"
-            disabled={!entries?.length}
-            onClick={() => void exportEntries(entries!).then(setMessage)}
+            disabled={!data || (!data.entries.length && !data.foods.length)}
+            onClick={() => void exportDiary(data!).then(setMessage)}
           >
-            Exportálás{entries ? ` (${entries.length} bejegyzés)` : ''}
+            Exportálás{data ? ` (${data.entries.length} bejegyzés)` : ''}
           </button>
           {message && <p className={message.kind}>{message.text}</p>}
           <p className="note">Ha újratöltés után is ezt látod, készíts exportot. Az appot ne töröld.</p>

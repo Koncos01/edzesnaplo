@@ -1,5 +1,7 @@
 // Sorértelmező: egy beírt sorból bejegyzést vagy magyar hibaüzenetet ad.
-// Nem függ a felülettől és az adatbázistól. Amit nem ért, azt nem találgatja.
+// Nem függ a felülettől és az adatbázistól: az ételkeresőt paraméterként kapja.
+// Amit nem ért, azt nem találgatja.
+import type { Food } from '../foods/food'
 
 export type WorkoutSet = {
   reps: number
@@ -16,6 +18,22 @@ export type WorkoutEntry = {
   sets: WorkoutSet[]
 }
 
+export const AMOUNT_UNITS = ['g', 'dkg', 'kg', 'ml', 'dl', 'l', 'db'] as const
+export type AmountUnit = (typeof AMOUNT_UNITS)[number]
+
+/** Név alapján számolt étel. Az értékek a mentéskoriak, az étel későbbi módosítása nem írja át. */
+export type FoodItem = {
+  foodId: string
+  name: string
+  amount: number
+  unit: AmountUnit
+  grams: number
+  kcal: number
+  protein: number | null
+  carbs: number | null
+  fat: number | null
+}
+
 export type FoodEntry = {
   type: 'food'
   kcal: number
@@ -23,13 +41,25 @@ export type FoodEntry = {
   protein: number | null
   carbs: number | null
   fat: number | null
+  /** Csak akkor van, ha az app számolt a névből és a mennyiségből. */
+  items?: FoodItem[]
 }
 
 export type BodyWeightEntry = { type: 'weight'; kg: number }
 
 export type ParsedEntry = WorkoutEntry | FoodEntry | BodyWeightEntry
 
-export type ParseResult = { ok: true; entry: ParsedEntry } | { ok: false; error: string }
+/** Miért nem számolható az étel. Az `amount` a beírt mennyiség szövege, vagy üres. */
+export type FoodProblem =
+  | { kind: 'choose'; candidates: Food[]; amount: string }
+  | { kind: 'unknown'; name: string; amount: string }
+
+export type ParseResult =
+  | { ok: true; entry: ParsedEntry }
+  | { ok: false; error: string; food?: FoodProblem }
+
+/** Teljes névre egyetlen ételt ad, különben minden szóba jövőt. */
+export type FoodLookup = (name: string) => Food[]
 
 const LIMITS = {
   sets: 50,
@@ -37,6 +67,7 @@ const LIMITS = {
   addedKg: 500,
   kcal: 10000,
   macro: 1000,
+  grams: 10000,
   bodyKgMin: 20,
   bodyKgMax: 300,
 }
@@ -86,7 +117,7 @@ export function toExerciseKey(name: string): string {
   return plain(name).replace(/[\s\-‐-―]+/g, ' ').trim()
 }
 
-export function parseLine(input: string): ParseResult {
+export function parseLine(input: string, findFoods: FoodLookup = () => []): ParseResult {
   const line = input
     .normalize('NFC')
     .replace(/[×✕✖*]/g, 'x')
@@ -96,7 +127,7 @@ export function parseLine(input: string): ParseResult {
   if (!line) return fail('Írj be egy sort, például: húzódzkodás 4x8 +10')
 
   const [, keyword, rest = ''] = /^(kaja|suly|testsuly)(?![a-z])(.*)$/.exec(plain(line)) ?? []
-  if (keyword === 'kaja') return parseFood(rest.trim())
+  if (keyword === 'kaja') return parseFood(rest.trim(), line.slice(keyword.length).trim(), findFoods)
   if (keyword) return parseBodyWeight(rest.trim())
   return parseWorkout(line)
 }
@@ -111,7 +142,91 @@ function parseBodyWeight(text: string): ParseResult {
   return { ok: true, entry: { type: 'weight', kg } }
 }
 
-function parseFood(text: string): ParseResult {
+const FOOD_HELP = 'Az ételt így írd: kaja csirkemell, sült 200g vagy kaja 650 kcal 45f 60sz 20zs'
+const AMOUNT = String.raw`(${NUMBER})\s*(${AMOUNT_UNITS.join('|')})`
+const NAME_THEN_AMOUNT = new RegExp(`^(.*\\S)\\s+${AMOUNT}$`, 'i')
+const NAME_JOINED_AMOUNT = new RegExp(`^(.*\\p{L})${AMOUNT}$`, 'iu')
+const AMOUNT_THEN_NAME = new RegExp(`^${AMOUNT}\\s+(\\S.*)$`, 'i')
+
+/** A megadott kalória elsőbbséget élvez; név csak akkor jöhet szóba, ha a sor nem így kezdődik. */
+function parseFood(text: string, original: string, findFoods: FoodLookup): ParseResult {
+  if (!text) return fail(`Hiányzik a kalória vagy az étel. ${FOOD_HELP}`)
+  const first = FOOD_ITEM.exec(text)
+  if (/\d\s*kcal(?![a-z])/.test(text) || (first && FOOD_UNITS.has(first[2]!))) return parseGivenValues(text)
+  return parseNamedFood(original, findFoods)
+}
+
+function parseNamedFood(text: string, findFoods: FoodLookup): ParseResult {
+  const after = NAME_THEN_AMOUNT.exec(text) ?? NAME_JOINED_AMOUNT.exec(text)
+  const before = after ? null : AMOUNT_THEN_NAME.exec(text)
+  const name = (after?.[1] ?? before?.[3] ?? text).replace(/[,;:]+$/, '').trim()
+  if (!/\p{L}/u.test(name) || new RegExp(`^${AMOUNT}$`, 'i').test(name)) return fail(`Ezt nem értem: „${text}”. ${FOOD_HELP}`)
+  const amountText = after ? `${after[2]} ${after[3]}` : before ? `${before[1]} ${before[2]}` : ''
+
+  const found = findFoods(name)
+  if (!found.length) {
+    // A „tojás 2” végén a szám nem a név része, csak a mértékegység maradt le.
+    if (!amountText && /\s\d+(?:[.,]\d+)?$/.test(name)) {
+      return fail(`Hiányzik a mértékegység, például: kaja ${name} g vagy kaja ${name} db`)
+    }
+    return {
+      ok: false,
+      error: `Nem ismerek ilyen ételt: „${name}”. Vedd fel, vagy írd be a kalóriát: kaja 650 kcal`,
+      food: { kind: 'unknown', name, amount: amountText },
+    }
+  }
+  if (found.length > 1) {
+    return {
+      ok: false,
+      error: amountText ? 'Több étel is illik rá. Melyik volt?' : 'Melyik volt, és mennyi? Például: 200 g',
+      food: { kind: 'choose', candidates: found, amount: amountText },
+    }
+  }
+  const food = found[0]!
+  if (!amountText) return fail(`Hiányzik a mennyiség, például: kaja ${food.name} ${exampleAmount(food)}`)
+
+  const [value, rawUnit] = amountText.split(' ') as [string, string]
+  const amount = toNumber(value)
+  const unit = rawUnit.toLowerCase() as AmountUnit
+  const factor = gramsPerUnit(food, unit)
+  if (factor === null) {
+    return fail(
+      unit === 'db'
+        ? `Nem tudom, hány gramm egy darab ebből: ${food.name}. Írd grammban, vagy add meg a darabsúlyt az Ételek oldalon.`
+        : `Ezt nem tudom ${unit}-ben számolni: ${food.name}. Írd grammban.`,
+    )
+  }
+  const grams = roundTo(amount * factor, 1)
+  if (grams <= 0) return fail('A mennyiség legyen nagyobb 0-nál.')
+  if (grams > LIMITS.grams) return fail(`Túl nagy mennyiség: legfeljebb ${LIMITS.grams / 1000} kg lehet.`)
+
+  const scale = (per100: number | null, digits: number) =>
+    per100 === null ? null : roundTo((per100 * amount * factor) / 100, digits)
+  const values = {
+    kcal: scale(food.kcal, 0)!,
+    protein: scale(food.protein, 1),
+    carbs: scale(food.carbs, 1),
+    fat: scale(food.fat, 1),
+  }
+  return {
+    ok: true,
+    entry: { type: 'food', ...values, items: [{ foodId: food.id, name: food.name, amount, unit, grams, ...values }] },
+  }
+}
+
+const roundTo = (value: number, digits: number) => Math.round(value * 10 ** digits) / 10 ** digits
+
+/** Hány gramm egy egység; null, ha ennél az ételnél nem tudható. */
+function gramsPerUnit(food: Food, unit: AmountUnit): number | null {
+  if (unit === 'db') return food.pieceGrams ?? null
+  const metric = { g: 1, dkg: 10, kg: 1000 }
+  if (unit in metric) return metric[unit as keyof typeof metric]
+  return food.gramsPerMl ? food.gramsPerMl * { ml: 1, dl: 100, l: 1000 }[unit as 'ml' | 'dl' | 'l'] : null
+}
+
+const exampleAmount = (food: Food) => (food.pieceGrams ? '2 db' : food.gramsPerMl ? '2 dl' : '200g')
+
+function parseGivenValues(text: string): ParseResult {
   const found: Partial<Record<FoodField, number>> = {}
   let rest = text
   while (rest) {
@@ -181,10 +296,16 @@ const hasForbiddenWord = (name: string) =>
 /** A gyakori elírásokra konkrét javaslatot ad, a beírt számokból összerakva. */
 function explainWorkoutError(line: string): string {
   return (
+    explainMissingFoodWord(line) ??
     explainMixedSets(line) ??
     explainNumberInName(line) ??
     'Ezt nem értem. Az edzést így írd: húzódzkodás 4x8 +10 vagy muscle-up 5,4,3'
   )
+}
+
+// Például „csirkemell 200g” vagy „650 kcal”.
+function explainMissingFoodWord(line: string): string | null {
+  return /\d\s*(?:g|dkg|ml|dl|l|db|kcal)$/i.test(line) ? `Ezt nem értem. Ha étel, írd elé, hogy kaja: kaja ${line}` : null
 }
 
 // Például „húzódzkodás 3x8 2x6” vagy „húzódzkodás 4x8 10”.

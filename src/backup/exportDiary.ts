@@ -1,14 +1,14 @@
-import { type Entry, setLastExport } from '../db/db'
+import { type DiaryData, setLastExport } from '../db/db'
 import { createBackup } from './backup'
 import { shareFile } from './shareFile'
 
 export type Message = { kind: 'success' | 'failure'; text: string }
 
-/** Közvetlenül a koppintásból kell hívni, már betöltött bejegyzésekkel (lásd shareFile). */
-export async function exportEntries(entries: readonly Entry[]): Promise<Message> {
+/** Közvetlenül a koppintásból kell hívni, már betöltött adatokkal (lásd shareFile). */
+export async function exportDiary(data: DiaryData): Promise<Message> {
   try {
     const now = new Date()
-    const { name, json } = createBackup(entries, now)
+    const { name, json } = createBackup(data, now)
     const result = await shareFile(name, json)
     if (result === 'cancelled') {
       return { kind: 'failure', text: 'Az exportot megszakítottad, nem készült mentés.' }
