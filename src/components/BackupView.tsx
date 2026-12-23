@@ -1,14 +1,13 @@
 import { type ChangeEvent, useRef, useState } from 'react'
-import { createBackup, readBackup } from '../backup/backup'
-import { shareFile } from '../backup/shareFile'
+import { readBackup } from '../backup/backup'
+import { type Message, exportEntries } from '../backup/exportEntries'
 import { formatDay, toLocalDate } from '../date'
 import {
-  type Entry, type Snapshot, addMissingEntries, countMissing, getAll, getSnapshots, restoreSnapshot, setLastExport,
+  type Entry, type Snapshot, addMissingEntries, countMissing, getAll, getSnapshots, restoreSnapshot,
 } from '../db/db'
 import { useBackupStatus } from '../hooks/useBackupStatus'
 import { useLive } from '../hooks/useLive'
 
-type Message = { kind: 'success' | 'failure'; text: string }
 const REASONS: Record<Snapshot['reason'], string> = {
   import: 'import előtt',
   restore: 'visszaállítás előtt',
@@ -45,18 +44,7 @@ export function BackupView({ today }: { today: string }) {
     }
   }
 
-  const exportAll = () =>
-    run(async () => {
-      const now = new Date()
-      const { name, json } = createBackup(entries ?? [], now)
-      const result = await shareFile(name, json)
-      if (result === 'cancelled') return { kind: 'failure', text: 'Az exportot megszakítottad, nem készült mentés.' }
-      await setLastExport(now.getTime())
-      return {
-        kind: 'success',
-        text: result === 'shared' ? '✓ Az export elkészült.' : '✓ A letöltés elindult.',
-      }
-    }, 'Nem sikerült az export, próbáld újra.')
+  const exportAll = () => run(() => exportEntries(entries ?? []), 'Nem sikerült az export, próbáld újra.')
 
   const chooseFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
