@@ -5,8 +5,8 @@ export type ShareResult = 'shared' | 'downloaded' | 'cancelled'
  * Közvetlenül a koppintásból kell hívni, előtte várakozás nélkül: az iPhone
  * csak így engedi megnyitni a menüt.
  */
-export async function shareFile(name: string, json: string): Promise<ShareResult> {
-  const file = new File([json], name, { type: 'application/json' })
+export async function shareFile(name: string, content: string, type = 'application/json'): Promise<ShareResult> {
+  const file = new File([content], name, { type })
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file] })

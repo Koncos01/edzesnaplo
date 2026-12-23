@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { toLocalDate } from '../date'
 import { type Food, type OwnFood, foodOrigin } from '../foods/food'
-import type { ParsedEntry } from '../parser/parseLine'
+import { type ParsedEntry, type WorkoutSet, parseLine, toExerciseKey } from '../parser/parseLine'
 
 export type Entry = ParsedEntry & {
   id: string
@@ -36,7 +36,7 @@ export type Snapshot = {
   id: number
   createdAt: number
   /** Mi előtt készült. */
-  reason: 'import' | 'restore'
+  reason: 'import' | 'restore' | 'rename'
   entries: Entry[]
   /** A 0.7.0 előtt készült pillanatképekből hiányzik; ilyenkor az ételek változatlanok maradnak. */
   foods?: OwnFood[]
@@ -264,6 +264,37 @@ export async function getFoodUsage(target = db): Promise<Map<string, number>> {
     }
   })
   return usedAt
+}
+
+/**
+ * Átnevezés; ha az új név már létező gyakorlaté, a kettő összevonódik. Az eredeti sorban is
+ * kicseréli a nevet, különben szerkesztéskor visszajönne a régi. Előtte pillanatkép készül.
+ */
+export async function renameExercise(key: string, name: string, target = db): Promise<number> {
+  return target.transaction('rw', target.entries, target.snapshots, target.foods, async () => {
+    const entries = await target.entries.filter((e) => e.type === 'workout' && e.exerciseKey === key).toArray()
+    if (!entries.length) return 0
+    await takeSnapshot('rename', target)
+    await target.entries.bulkPut(
+      entries.map((entry): Entry =>
+        entry.type === 'workout'
+          ? { ...entry, exercise: name, exerciseKey: toExerciseKey(name), raw: renameLine(entry.raw, name, entry.sets) }
+          : entry,
+      ),
+    )
+    return entries.length
+  })
+}
+
+/** A gyakorlat neve az első számjegyig tart. Ha így más jönne ki, a szettekből írja újra a sort. */
+function renameLine(raw: string, name: string, sets: readonly WorkoutSet[]): string {
+  const line = `${name} ${raw.slice(Math.max(raw.search(/\d/), 0))}`
+  const result = parseLine(line)
+  if (result.ok && result.entry.type === 'workout' && JSON.stringify(result.entry.sets) === JSON.stringify(sets)) {
+    return line
+  }
+  const added = sets[0]?.addedKg
+  return `${name} ${sets.map((s) => s.reps).join(',')}${added ? ` +${String(added).replace('.', ',')}` : ''}`
 }
 
 const GOAL_KEYS = { kcal: 'goalKcal', protein: 'goalProtein' } as const

@@ -275,6 +275,15 @@ function parseGivenValues(text: string): ParseResult {
   }
 }
 
+const toDisplayName = (name: string) => name.charAt(0).toLocaleUpperCase('hu') + name.slice(1)
+
+/** A név egységes írásmóddal; null, ha a beviteli mező nem fogadná el gyakorlatnak. */
+export function toExerciseName(text: string): string | null {
+  const result = parseLine(`${text.trim()} 1`)
+  if (!result.ok || result.entry.type !== 'workout') return null
+  return result.entry.exerciseKey === toExerciseKey(text) ? result.entry.exercise : null
+}
+
 function parseWorkout(line: string): ParseResult {
   const match = WORKOUT.exec(line)
   const name = match?.[1]?.trim() ?? ''
@@ -301,7 +310,7 @@ function parseWorkout(line: string): ParseResult {
     ok: true,
     entry: {
       type: 'workout',
-      exercise: name.charAt(0).toLocaleUpperCase('hu') + name.slice(1),
+      exercise: toDisplayName(name),
       exerciseKey: key,
       sets: reps.map((n) => ({ reps: n, addedKg })),
     },

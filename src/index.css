@@ -74,6 +74,7 @@ footer {
   font-weight: 600;
 }
 
+.line-form select,
 .line-form input {
   box-sizing: border-box;
   width: 100%;
@@ -627,4 +628,14 @@ th:first-child {
 .field {
   display: grid;
   gap: 6px;
+}
+
+.exercise-list,
+.spaced {
+  margin-top: 12px;
+}
+
+.line-form .confirm {
+  display: grid;
+  gap: 12px;
 }

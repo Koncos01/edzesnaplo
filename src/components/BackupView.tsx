@@ -11,6 +11,7 @@ import { useLive } from '../hooks/useLive'
 const REASONS: Record<Snapshot['reason'], string> = {
   import: 'import előtt',
   restore: 'visszaállítás előtt',
+  rename: 'gyakorlat átnevezése előtt',
 }
 
 const snapshotTime = new Intl.DateTimeFormat('hu', { dateStyle: 'medium', timeStyle: 'short' })
@@ -146,7 +147,7 @@ export function BackupView({ today }: { today: string }) {
         <section className="card backup" aria-label="Pillanatképek">
           <h2>Pillanatképek</h2>
           <p className="note">
-            Import és visszaállítás előtt maguktól készülnek, az utolsó 5 marad meg. Csak az iPhone-odon vannak,
+            Import, visszaállítás és gyakorlat átnevezése előtt maguktól készülnek, az utolsó 5 marad meg. Csak az iPhone-odon vannak,
             ezért az exportot nem helyettesítik.
           </p>
           {snapshots.map(({ id, createdAt, reason, entries: saved, foods }) => (

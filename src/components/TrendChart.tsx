@@ -73,7 +73,7 @@ export function TrendChart({ name, unit, digits, points, goal, kind }: Props) {
           {selected.inProgress && ', még tart'}
         </span>
       </p>
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="chart" role="img" aria-label={`${name} heti átlaga. A számok az oldal alján, táblázatban is megvannak.`}>
+      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} className="chart" role="img" aria-label={`${name}, hetente: ${points.map((p) => `${formatShortDay(p.monday)} ${p.average.value === null ? 'nincs adat' : show(p.average.value)}`).join('; ')}`}>
         {ticks.map((tick) => (
           <g key={tick}>
             <line x1={LEFT} x2={WIDTH} y1={y(tick)} y2={y(tick)} className="chart-grid" />
