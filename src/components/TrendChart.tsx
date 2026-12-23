@@ -69,7 +69,7 @@ export function TrendChart({ name, unit, digits, points, goal, kind }: Props) {
       <p className="chart-readout" aria-live="polite">
         <strong>{value === null ? 'nincs adat' : show(value)}</strong>{' '}
         <span className="muted">
-          {formatShortDay(selected.monday)} kezdődő hét{value !== null && `, ${days} nap`}
+          {formatShortDay(selected.monday).replace(/\.$/, '')}-i hét{value !== null && `, ${days} nap`}
           {selected.inProgress && ', még tart'}
         </span>
       </p>
