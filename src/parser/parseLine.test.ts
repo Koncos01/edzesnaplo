@@ -121,13 +121,56 @@ describe('testsúly', () => {
 
 describe('amit nem ért, azt nem találgatja', () => {
   test.each([
-    'húzódzkodás', 'húzódzkodás 4x', 'húzódzkodás x 8', 'húzódzkodás 4 8', 'húzódzkodás 3x8 2x6',
-    'húzódzkodás 4x8 +', 'húzódzkodás 4x8 80', 'húzódzkodás 5,4,', 'húzódzkodás 5.4',
-    'húzódzkodás -5', 'húzódzkodás 4x8 +7,5,3', 'plank 60 mp', '4x8', '650 kcal', 'kcal 650', 'asdf', '???',
+    'húzódzkodás', 'húzódzkodás 4x', 'húzódzkodás x 8',
+    'húzódzkodás 4x8 +', 'húzódzkodás 5,4,', 'húzódzkodás 5.4',
+    'húzódzkodás -5', 'plank 60 mp', '4x8', '650 kcal', 'kcal 650', 'asdf', '???',
   ])('%s', (line) => {
     expect(error(line)).toContain('Ezt nem értem')
   })
   test.each(['', '   '])('üres sor', (line) => {
     expect(error(line)).toContain('Írj be egy sort')
+  })
+})
+
+describe('segítő hibaüzenetek', () => {
+  test.each(['90 fokos fekvőtámasz 3x8', 'húzódzkodás 4 8', 'fekvőtámasz 90 fokos 3x8 +5'])(
+    'szám a névben: %s',
+    (line) => {
+      expect(error(line)).toContain('Írd a számot betűvel')
+      expect(error(line)).toContain('lemaradt a + jel')
+    },
+  )
+  test('a javasolt, betűvel írt név valóban működik', () => {
+    expect(entry('kilencven fokos fekvőtámasz 3x8')).toMatchObject({ type: 'workout' })
+  })
+  test.each([
+    ['húzódzkodás 3x8 2x6', 'húzódzkodás 8,8,8,6,6'],
+    ['húzódzkodás 3x8, 2x6', 'húzódzkodás 8,8,8,6,6'],
+    ['húzódzkodás 3x8 + 2x6', 'húzódzkodás 8,8,8,6,6'],
+    ['húzódzkodás 3×8 6,6,5', 'húzódzkodás 8,8,8,6,6,5'],
+    ['húzódzkodás 3x8,6', 'húzódzkodás 8,8,8,6'],
+    ['bolgár guggolás 3x8 2x6 +7,5 kg', 'bolgár guggolás 8,8,8,6,6 +7,5 kg'],
+  ])('kétféle szettmegadás: %s', (line, suggestion) => {
+    expect(error(line)).toContain('Kétféle szettmegadás')
+    expect(error(line).endsWith(': ' + suggestion)).toBe(true)
+    expect(entry(suggestion)).toMatchObject({ type: 'workout' })
+  })
+  test('lemaradt + jel a szettek után', () => {
+    expect(error('húzódzkodás 4x8 10')).toBe(
+      'Lehet, hogy lemaradt a + jel: húzódzkodás 4x8 +10. Ha ez újabb szett: húzódzkodás 8,8,8,8,10',
+    )
+    // A „6,6” lehet 6,6 kg és két újabb szett is: mindkettőt felajánlja.
+    expect(error('húzódzkodás 3x8 6,6')).toBe(
+      'Lehet, hogy lemaradt a + jel: húzódzkodás 3x8 +6,6. Ha ez újabb szett: húzódzkodás 8,8,8,6,6',
+    )
+    expect(error('fekvenyomás 4x8 82,5 kg')).toBe('Lehet, hogy lemaradt a + jel: fekvenyomás 4x8 +82,5')
+  })
+  test('kétféle plusz súlyra nem ad félrevezető javaslatot', () => {
+    expect(error('húzódzkodás 3x8 +10 2x6')).toContain('külön sorba')
+    expect(error('húzódzkodás 3x8 +10 2x6 +5')).toContain('külön sorba')
+    expect(error('húzódzkodás 4x8 +7,5,3')).toContain('külön sorba')
+  })
+  test('óriási számoktól sem akad el', () => {
+    expect(error('húzódzkodás 999999999x8 2x6')).toContain('Ezt nem értem')
   })
 })

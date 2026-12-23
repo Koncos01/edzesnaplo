@@ -1,3 +1,4 @@
+import { QuickEntry } from './components/QuickEntry'
 import { UpdateBanner } from './components/UpdateBanner'
 
 export function App() {
@@ -7,7 +8,9 @@ export function App() {
         <h1>Edzésnapló</h1>
         <UpdateBanner />
       </header>
-      <main />
+      <main>
+        <QuickEntry />
+      </main>
       <footer>Verzió: {__APP_VERSION__}</footer>
     </div>
   )

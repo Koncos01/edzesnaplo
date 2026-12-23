@@ -147,7 +147,7 @@ function parseWorkout(line: string): ParseResult {
   const name = match?.[1]?.trim() ?? ''
   const key = toExerciseKey(name)
   if (!match || key.split(' ').some((word) => NOT_IN_EXERCISE.has(word))) {
-    return fail('Ezt nem értem. Az edzést így írd: húzódzkodás 4x8 +10 vagy muscle-up 5,4,3')
+    return fail(explainWorkoutError(line))
   }
 
   const [, , setCount, repsEach, repList, added] = match
@@ -173,4 +173,67 @@ function parseWorkout(line: string): ParseResult {
       sets: reps.map((n) => ({ reps: n, addedKg })),
     },
   }
+}
+
+const hasForbiddenWord = (name: string) =>
+  toExerciseKey(name).split(' ').some((word) => NOT_IN_EXERCISE.has(word))
+
+/** A gyakori elírásokra konkrét javaslatot ad, a beírt számokból összerakva. */
+function explainWorkoutError(line: string): string {
+  return (
+    explainMixedSets(line) ??
+    explainNumberInName(line) ??
+    'Ezt nem értem. Az edzést így írd: húzódzkodás 4x8 +10 vagy muscle-up 5,4,3'
+  )
+}
+
+// Például „húzódzkodás 3x8 2x6” vagy „húzódzkodás 4x8 10”.
+function explainMixedSets(line: string): string | null {
+  const [, name = '', numbers = ''] = /^(\p{L}[^\d+]*?)\s+(\d.*)$/u.exec(line) ?? []
+  if (!name || hasForbiddenWord(name)) return null
+
+  // „4x8 10” vagy „4x8 80 kg”: a szám lehet lemaradt + jelű súly.
+  const missingPlus = new RegExp(`^(\\d+)\\s*x\\s*(\\d+)\\s+(${NUMBER})\\s*(kg)?$`, 'i').exec(numbers)
+  if (missingPlus) {
+    const [, count, reps, added, kg] = missingPlus
+    const withPlus = `Lehet, hogy lemaradt a + jel: ${name} ${count}x${reps} +${added}`
+    const asSets = kg ? null : expandSets(`${count}x${reps} ${added}`)
+    return asSets ? `${withPlus}. Ha ez újabb szett: ${name} ${asSets}` : withPlus
+  }
+
+  const added = new RegExp(`\\s*\\+\\s*${NUMBER}\\s*(?:kg)?$`, 'i').exec(numbers)?.[0] ?? ''
+  const spec = numbers.slice(0, numbers.length - added.length)
+  if (!/\dx|\d x/i.test(spec)) return null
+  if (/\+\s*\d+(?:[.,]\d+)?(?!\s*x|\d)/i.test(spec)) {
+    return 'Egy sorban csak egyféle plusz súly lehet. A más súlyú szetteket írd külön sorba.'
+  }
+  const sets = expandSets(spec)
+  if (!sets) return null
+  const weight = added ? ` ${added.trim()}` : ''
+  return `Kétféle szettmegadás nem fér egy sorba. Sorold fel a szetteket: ${name} ${sets}${weight}`
+}
+
+/** „3x8 2x6” → „8,8,8,6,6”; null, ha nem csak szettek vannak benne. */
+function expandSets(spec: string): string | null {
+  if (!/^\d+(?:\s*x\s*\d+)?(?:(?:\s*[,;+]\s*|\s+)\d+(?:\s*x\s*\d+)?)+$/i.test(spec)) return null
+  const reps: number[] = []
+  for (const [, first, each] of spec.matchAll(/(\d+)(?:\s*x\s*(\d+))?/gi)) {
+    const count = each ? Number(first) : 1
+    const value = Number(each ?? first)
+    if (count < 1 || value < 1 || value > LIMITS.reps || reps.length + count > LIMITS.sets) return null
+    for (let i = 0; i < count; i++) reps.push(value)
+  }
+  return reps.join(',')
+}
+
+// Például „90 fokos fekvőtámasz 3x8” vagy „húzódzkodás 4 8”.
+function explainNumberInName(line: string): string | null {
+  const name = /^(.*\S)\s+(?:\d+\s*x\s*\d+|\d+(?:\s*,\s*\d+)*)(?:\s*\+.*)?$/i.exec(line)?.[1]
+  if (!name || !/\p{L}{2}/u.test(name) || hasForbiddenWord(name)) return null
+  // A „4x8” nem a név része, hanem hibás szettmegadás.
+  if (!/\d/.test(name.replace(/\d+\s*x\s*\d+/gi, ''))) return null
+  return (
+    'A gyakorlat nevében nem lehet számjegy. Írd a számot betűvel (kilencven fokos fekvőtámasz 3x8), ' +
+    'vagy lehet, hogy lemaradt a + jel (húzódzkodás 4x8 +10).'
+  )
 }

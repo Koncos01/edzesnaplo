@@ -3,6 +3,9 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 import pkg from './package.json' with { type: 'json' }
 
+// A dátumos tesztek mindenhol magyar időben fussanak, a GitHubon is.
+if (process.env.VITEST) process.env.TZ = 'Europe/Budapest'
+
 // A GitHub Pages a repó nevével azonos almappából szolgálja ki az appot.
 const base = '/edzesnaplo/'
 

@@ -36,7 +36,8 @@ footer {
   color: #94a3b8;
 }
 
-.update-button {
+.update-button,
+.primary-button {
   width: 100%;
   min-height: 52px;
   border: 0;
@@ -46,4 +47,85 @@ footer {
   font: inherit;
   font-size: 18px;
   font-weight: 600;
+  touch-action: manipulation;
+}
+
+.update-button {
+  margin-bottom: 16px;
+}
+
+.primary-button:disabled {
+  background: #334155;
+  color: #94a3b8;
+}
+
+/* A gomb közvetlenül a mező alatt van, így a billentyűzet nem takarja el,
+   és a hosszabb előnézet sem tolja odébb. */
+.quick-entry {
+  display: grid;
+  gap: 12px;
+}
+
+.quick-entry label {
+  font-weight: 600;
+}
+
+.quick-entry input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid #475569;
+  border-radius: 14px;
+  background: #1e293b;
+  color: inherit;
+  font: inherit;
+  font-size: 18px; /* 16 px alatt az iPhone belenagyítana az oldalba */
+}
+
+.quick-entry input::placeholder {
+  color: #94a3b8;
+}
+
+.preview {
+  min-height: 48px;
+}
+
+.preview p,
+.last-entry p {
+  margin: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.last-entry {
+  margin: 12px 0 24px;
+  padding: 14px;
+  border-radius: 14px;
+  background: #1e293b;
+}
+
+.last-entry h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.last-entry .muted {
+  margin-top: 4px;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.hint {
+  color: #fcd34d;
+}
+
+.success {
+  color: #a3e635;
+  font-weight: 600;
+}
+
+.failure {
+  color: #fca5a5;
 }
