@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import { describeEntry } from '../describeEntry'
 import type { ParseResult, ParsedEntry } from '../parser/parseLine'
 
@@ -26,13 +27,15 @@ type LineInputProps = {
   id: string
   value: string
   onChange: (value: string) => void
+  inputRef?: Ref<HTMLInputElement>
 }
 
 /** Szövegmező, amelybe az iPhone nem javít bele. */
-export function LineInput({ id, value, onChange }: LineInputProps) {
+export function LineInput({ id, value, onChange, inputRef }: LineInputProps) {
   return (
     <input
       id={id}
+      ref={inputRef}
       type="text"
       value={value}
       onChange={(event) => onChange(event.target.value)}

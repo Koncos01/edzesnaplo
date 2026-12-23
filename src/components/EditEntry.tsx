@@ -1,21 +1,26 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { isValidDate } from '../date'
 import { type Entry, deleteEntry, updateEntry } from '../db/db'
-import { parseLine } from '../parser/parseLine'
+import type { FoodIndex } from '../foods/foodIndex'
+import { type ParseResult, parseLine } from '../parser/parseLine'
 import { LineInput, ParsePreview } from './EntryLine'
+import { FoodForm } from './FoodForm'
+import { FoodHelp, toFoodLine } from './FoodHelp'
 
 type Props = {
   entry: Entry
   today: string
+  foods: FoodIndex
   onSaved: (entry: Entry) => void
   onDeleted: (entry: Entry) => void
   onCancel: () => void
 }
 
 /** Külön képernyő, hogy a mező és a Mentés gomb a billentyűzet fölött, felül legyen. */
-export function EditEntry({ entry, today, onSaved, onDeleted, onCancel }: Props) {
+export function EditEntry({ entry, today, foods, onSaved, onDeleted, onCancel }: Props) {
   const [text, setText] = useState(entry.raw)
   const [date, setDate] = useState(entry.date)
+  const [adding, setAdding] = useState<{ name: string; amount: string } | null>(null)
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
@@ -24,7 +29,9 @@ export function EditEntry({ entry, today, onSaved, onDeleted, onCancel }: Props)
     window.scrollTo(0, 0)
   }, [])
 
-  const result = parseLine(text)
+  // Ha a sor nem változott, a mentett értékek maradnak: az étel azóta módosulhatott.
+  const result: ParseResult = text.trim() === entry.raw ? { ok: true, entry } : parseLine(text, foods.match)
+  const problem = result.ok ? undefined : result.food
   const dateError = !isValidDate(date)
     ? 'Válassz érvényes dátumot.'
     : date > today && date !== entry.date
@@ -61,6 +68,19 @@ export function EditEntry({ entry, today, onSaved, onDeleted, onCancel }: Props)
       onDeleted(entry)
     }, 'Nem sikerült törölni, próbáld újra.')
 
+  if (adding) {
+    return (
+      <FoodForm
+        initialName={adding.name}
+        foods={foods}
+        onCancel={() => setAdding(null)}
+        onSaved={(food) => {
+          setAdding(null)
+          setText(toFoodLine(food, adding.amount))
+        }}
+      />
+    )
+  }
   return (
     <form className="line-form" onSubmit={submit}>
       <label htmlFor="edit-entry">Bejegyzés szerkesztése</label>
@@ -77,6 +97,9 @@ export function EditEntry({ entry, today, onSaved, onDeleted, onCancel }: Props)
         {failure && <p className="failure">{failure}</p>}
         <ParsePreview result={result} />
       </div>
+      {problem && (
+        <FoodHelp problem={problem} onChoose={setText} onAdd={(name, amount) => setAdding({ name, amount })} />
+      )}
       <label htmlFor="edit-date">Dátum</label>
       <input
         id="edit-date"

@@ -2,8 +2,11 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Entry } from '../db/db'
+import { createFoodIndex } from '../foods/foodIndex'
 import type { ParsedEntry } from '../parser/parseLine'
 import { QuickEntry } from './QuickEntry'
+
+const foods = createFoodIndex([])
 
 afterEach(() => {
   cleanup()
@@ -16,7 +19,7 @@ const toEntry = (raw: string, parsed: ParsedEntry): Entry => ({
 const okSave = () => vi.fn(async (raw: string, parsed: ParsedEntry) => toEntry(raw, parsed))
 
 async function setup(save = okSave()) {
-  render(<QuickEntry save={save} />)
+  render(<QuickEntry save={save} foods={foods} />)
   const input = screen.getByLabelText<HTMLInputElement>('Mit rögzítesz?')
   const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Mentés' })
   const type = (value: string) => fireEvent.change(input, { target: { value } })
@@ -108,7 +111,7 @@ test('a mentés közben beírt új szöveg nem vész el', async () => {
 })
 
 test('korábbi napnál kiírja, melyik napra kerül', () => {
-  render(<QuickEntry save={okSave()} pastDate="2026-12-22" />)
+  render(<QuickEntry save={okSave()} pastDate="2026-12-22" foods={foods} />)
   expect(screen.getByLabelText('Mit rögzítesz? 2026. dec. 22., kedd')).toBeTruthy()
 })
 

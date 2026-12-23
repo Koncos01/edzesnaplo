@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDays, formatDay } from '../date'
 import { type Entry, getDay, restoreEntry, saveEntry } from '../db/db'
 import { describeEntry, fmt } from '../describeEntry'
+import { useFoods } from '../hooks/useFoods'
 import { useLive } from '../hooks/useLive'
 import { type FoodTotals, sumFood } from '../stats/day'
 import { EditEntry } from './EditEntry'
@@ -17,6 +18,7 @@ export function DayView({ today }: { today: string }) {
   const [deleted, setDeleted] = useState<Entry | null>(null)
   const [undoFailed, setUndoFailed] = useState(false)
 
+  const foods = useFoods()
   const date = selected ?? today
   const isToday = date === today
   const goTo = (day: string) => setSelected(day >= today ? null : day)
@@ -47,6 +49,7 @@ export function DayView({ today }: { today: string }) {
           key={editing.id}
           entry={editing}
           today={today}
+          foods={foods}
           onCancel={() => setEditing(null)}
           onSaved={(entry) => {
             setEditing(null)
@@ -63,6 +66,7 @@ export function DayView({ today }: { today: string }) {
       {/* Csak elrejtjük, így szerkesztés közben sem vész el a félbehagyott sor. */}
       <div hidden={!!editing}>
         <QuickEntry
+          foods={foods}
           pastDate={isToday ? undefined : date}
           save={(raw, parsed) => saveEntry(raw, parsed, { date: selected ?? undefined })}
         />

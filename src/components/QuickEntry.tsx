@@ -2,20 +2,26 @@ import { type FormEvent, useRef, useState } from 'react'
 import { formatDay } from '../date'
 import { type Entry, requestPersistentStorage } from '../db/db'
 import { type ParsedEntry, parseLine } from '../parser/parseLine'
+import type { FoodIndex } from '../foods/foodIndex'
 import { EntryText, LineInput, ParsePreview } from './EntryLine'
+import { FoodForm } from './FoodForm'
+import { FoodHelp, toFoodLine } from './FoodHelp'
 
 type Props = {
   save: (raw: string, parsed: ParsedEntry) => Promise<Entry>
   /** Csak akkor van megadva, ha nem a mai napra rögzítünk. */
   pastDate?: string
+  foods: FoodIndex
 }
 
 type Status = 'idle' | 'saving' | 'saved' | 'failed'
 
-export function QuickEntry({ save, pastDate }: Props) {
+export function QuickEntry({ save, pastDate, foods }: Props) {
   const [text, setText] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [last, setLast] = useState<Entry>()
+  const [adding, setAdding] = useState<{ name: string; amount: string } | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   // A ref azonnal változik, a state csak a következő kirajzoláskor. Gyors dupla
   // koppintásnál ezért a refek döntik el, van-e még mit menteni.
@@ -27,13 +33,21 @@ export function QuickEntry({ save, pastDate }: Props) {
     setText(value)
   }
 
-  const result = text.trim() ? parseLine(text) : null
+  /** Koppintással kitöltött sor; a kurzor a mezőbe kerül, hogy folytatható legyen. */
+  const fill = (value: string) => {
+    changeText(value)
+    setStatus('idle')
+    inputRef.current?.focus()
+  }
+
+  const result = text.trim() ? parseLine(text, foods.match) : null
+  const problem = result && !result.ok ? result.food : undefined
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (savingRef.current) return
     const raw = textRef.current
-    const parsed = parseLine(raw)
+    const parsed = parseLine(raw, foods.match)
     if (!parsed.ok) return
 
     savingRef.current = true
@@ -53,12 +67,25 @@ export function QuickEntry({ save, pastDate }: Props) {
   }
 
   return (
-    <form className="line-form" onSubmit={submit}>
+    <>
+    {adding && (
+      <FoodForm
+        initialName={adding.name}
+        foods={foods}
+        onCancel={() => setAdding(null)}
+        onSaved={(food) => {
+          setAdding(null)
+          fill(toFoodLine(food, adding.amount))
+        }}
+      />
+    )}
+    <form className="line-form" onSubmit={submit} hidden={!!adding}>
       <label htmlFor="quick-entry">
         Mit rögzítesz?{pastDate && <span className="hint"> {formatDay(pastDate)}</span>}
       </label>
       <LineInput
         id="quick-entry"
+        inputRef={inputRef}
         value={text}
         onChange={(value) => {
           changeText(value)
@@ -82,6 +109,10 @@ export function QuickEntry({ save, pastDate }: Props) {
         )}
         <ParsePreview result={result} />
       </div>
+      {problem && (
+        <FoodHelp problem={problem} onChoose={fill} onAdd={(name, amount) => setAdding({ name, amount })} />
+      )}
     </form>
+    </>
   )
 }
