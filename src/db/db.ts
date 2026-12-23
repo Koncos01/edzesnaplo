@@ -18,15 +18,21 @@ export type Entry = ParsedEntry & {
  * SZABÁLY: kiadott verziót nem írunk át és nem törlünk. Változtatáskor új, nagyobb
  * számú verzió kerül a lista végére. Tábla nem törölhető (null érték tilos), és
  * a db.test.ts-be is felkerül az új verzió. A tesztek hibája megállítja a kirakást.
+ *
+ * Később így bővíthető: a saját ételadatbázis és a napi lépésszám is új tábla
+ * lehet egy új verzióban, a meglévő bejegyzések átírása nélkül.
  */
 export const SCHEMA_VERSIONS: { version: number; stores: Record<string, string> }[] = [
   { version: 1, stores: { entries: 'id, date, createdAt' } },
+  // Az app saját adatai, pl. az utolsó export ideje.
+  { version: 2, stores: { meta: 'key' } },
 ]
 
 export const DB_NAME = 'edzesnaplo'
 
 export class DiaryDb extends Dexie {
   entries!: Table<Entry, string>
+  meta!: Table<{ key: string; value: number }, string>
 
   constructor(name = DB_NAME) {
     super(name)
@@ -89,6 +95,40 @@ export async function deleteEntry(id: string, target = db): Promise<void> {
 /** Törölt bejegyzés visszaállítása változatlan tartalommal. */
 export async function restoreEntry(entry: Entry, target = db): Promise<void> {
   await target.entries.put(entry)
+}
+
+export async function getAll(target = db): Promise<Entry[]> {
+  return target.entries.orderBy('createdAt').toArray()
+}
+
+/** Hány bejegyzés hiányzik a naplóból a megadottak közül. */
+export async function countMissing(entries: readonly Entry[], target = db): Promise<number> {
+  const existing = await target.entries.bulkGet(entries.map((e) => e.id))
+  return existing.filter((e) => !e).length
+}
+
+/** Csak a hiányzókat adja hozzá, egy tranzakcióban: hiba esetén egyik sem kerül be. */
+export async function addMissingEntries(entries: readonly Entry[], target = db): Promise<number> {
+  return target.transaction('rw', target.entries, async () => {
+    const existing = await target.entries.bulkGet(entries.map((e) => e.id))
+    const missing = entries.filter((_, i) => !existing[i])
+    await target.entries.bulkAdd(missing)
+    return missing.length
+  })
+}
+
+const LAST_EXPORT = 'lastExportAt'
+
+export async function setLastExport(at: number, target = db): Promise<void> {
+  await target.meta.put({ key: LAST_EXPORT, value: at })
+}
+
+export async function getBackupInfo(target = db) {
+  const [lastExport, first] = await Promise.all([
+    target.meta.get(LAST_EXPORT),
+    target.entries.orderBy('createdAt').first(),
+  ])
+  return { lastExportAt: lastExport?.value ?? null, firstEntryAt: first?.createdAt ?? null }
 }
 
 /** Megkéri a rendszert, hogy helyhiány esetén se törölje magától az adatokat. */

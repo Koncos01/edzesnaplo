@@ -63,7 +63,10 @@ describe('mentés', () => {
 
 describe('az adatbázis változtatása nem törölhet adatot', () => {
   // A már kiadott verziók másolata. Meglévő sort tilos átírni, csak újat szabad hozzáadni.
-  const PUBLISHED = [{ version: 1, stores: { entries: 'id, date, createdAt' } }]
+  const PUBLISHED: { version: number; stores: Record<string, string> }[] = [
+    { version: 1, stores: { entries: 'id, date, createdAt' } },
+    { version: 2, stores: { meta: 'key' } },
+  ]
 
   test('a kiadott verziók változatlanok', () => {
     expect(SCHEMA_VERSIONS).toEqual(PUBLISHED)
@@ -76,12 +79,12 @@ describe('az adatbázis változtatása nem törölhet adatot', () => {
     })
   })
 
-  test.each(PUBLISHED)('a(z) $version. verzióban mentett adat a mostani appban is megvan', async ({ version, stores }) => {
+  test.each(PUBLISHED)('a(z) $version. verzióban mentett adat a mostani appban is megvan', async ({ version }) => {
     const rows = ['húzódzkodás 4x8 +10', 'kaja 650 kcal 45f', 'súly 78,4'].map((raw, i) => ({
       ...parsed(raw), id: `id-${i}`, date: '2026-12-24', createdAt: i, raw,
     }))
     const old = new Dexie(NAME)
-    old.version(version).stores(stores)
+    for (const v of PUBLISHED.filter((p) => p.version <= version)) old.version(v.version).stores(v.stores)
     await old.table('entries').bulkAdd(rows)
     old.close()
 

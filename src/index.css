@@ -302,3 +302,49 @@ footer {
   background: #1e293b;
   color: #a3e635;
 }
+
+.backup {
+  display: grid;
+  gap: 12px;
+  line-height: 1.4;
+}
+
+.backup h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.file-button {
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+
+.file-button.busy {
+  opacity: 0.35;
+}
+
+/* Az egész gomb a fájlválasztó: láthatatlanul lefedi a feliratot. */
+.file-button input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+
+.reminder {
+  width: 100%;
+  margin-bottom: 16px;
+  border-color: #fcd34d;
+  color: #fcd34d;
+}
+
+.badge {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #fcd34d;
+  vertical-align: middle;
+}
