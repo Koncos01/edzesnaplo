@@ -482,3 +482,149 @@ footer {
 .day-steps {
   margin-top: 10px !important;
 }
+
+.segments {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #1e293b;
+}
+
+.segments button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #94a3b8;
+  font: inherit;
+  touch-action: manipulation;
+}
+
+.segments button[aria-pressed='true'] {
+  background: #334155;
+  color: #e2e8f0;
+  font-weight: 600;
+}
+
+.chart-help {
+  margin: 12px 0;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  touch-action: manipulation;
+}
+
+.chart text {
+  fill: #94a3b8;
+  font-size: 12px;
+}
+
+.chart .chart-grid {
+  stroke: #334155;
+}
+
+.chart .chart-bar,
+.chart .chart-dot {
+  fill: #3987e5;
+}
+
+.chart .chart-bar:not(.selected) {
+  opacity: 0.75;
+}
+
+/* A még tartó hét halványabb kitöltésű, körvonallal. */
+.chart .partial {
+  fill: #23446f;
+  stroke: #3987e5;
+  stroke-width: 1.5;
+}
+
+.chart .chart-dot {
+  stroke: #1e293b;
+  stroke-width: 2;
+}
+
+.chart .chart-dot.partial {
+  stroke: #3987e5;
+}
+
+.chart .chart-line {
+  fill: none;
+  stroke: #3987e5;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.chart .chart-goal {
+  stroke: #cbd5e1;
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+
+.chart .chart-goal-label {
+  fill: #e2e8f0;
+  stroke: #1e293b;
+  stroke-width: 3;
+  paint-order: stroke;
+}
+
+.chart-readout {
+  line-height: 1.4;
+}
+
+details summary {
+  min-height: 32px;
+  line-height: 32px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 6px 2px;
+  border-top: 1px solid #334155;
+  text-align: right;
+  font-weight: 400;
+}
+
+th:first-child {
+  text-align: left;
+}
+
+.goal {
+  margin-top: 12px;
+}
+
+.meter {
+  height: 8px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #334155;
+}
+
+.meter div {
+  height: 100%;
+  border-radius: 4px;
+  background: #3987e5;
+}
+
+.page-title {
+  margin: 0;
+  font-size: 20px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}

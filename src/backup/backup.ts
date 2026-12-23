@@ -1,21 +1,21 @@
 import { addDays, isValidDate, toLocalDate } from '../date'
-import type { DiaryData, Entry } from '../db/db'
+import type { DiaryData, Entry, Goals } from '../db/db'
 import type { OwnFood } from '../foods/food'
 import { AMOUNT_UNITS, type FoodItem, type ParsedEntry, toExerciseKey } from '../parser/parseLine'
 
 const APP = 'edzesnaplo'
 // Új adatfajta bevezetésekor emelni kell. A régebbi formátumok mindig olvashatók maradnak.
-// 1: bejegyzések; 2: saját ételek, névből számolt ételek és lépésszám (0.7.0).
+// 1: bejegyzések; 2: saját ételek, névből számolt ételek, lépésszám és célok (0.7.0).
 const FORMAT_VERSION = 2
 const REMIND_AFTER_DAYS = 7
 
 export type BackupResult = { ok: true; data: DiaryData } | { ok: false; error: string }
 
-export function createBackup({ entries, foods }: DiaryData, now = new Date()): { name: string; json: string } {
+export function createBackup({ entries, foods, goals = {} }: DiaryData, now = new Date()): { name: string; json: string } {
   return {
     name: `edzesnaplo-${toLocalDate(now)}.json`,
     json: JSON.stringify(
-      { app: APP, formatVersion: FORMAT_VERSION, exportedAt: now.toISOString(), entries, foods },
+      { app: APP, formatVersion: FORMAT_VERSION, exportedAt: now.toISOString(), entries, foods, goals },
       null,
       2,
     ),
@@ -57,7 +57,16 @@ export function readBackup(json: string): BackupResult {
       if (!foods.has(food.id)) foods.set(food.id, food)
     }
   }
-  return { ok: true, data: { entries: [...entries.values()], foods: [...foods.values()] } }
+  const goals = data.formatVersion >= 2 ? readGoals(data.goals) : {}
+  if (!goals) return { ok: false, error: 'A mentésben lévő célok hibásak.' }
+  return {
+    ok: true,
+    data: {
+      entries: [...entries.values()],
+      foods: [...foods.values()],
+      ...(Object.keys(goals).length > 0 && { goals }),
+    },
+  }
 }
 
 /** Emlékeztessen-e: 7 napja volt az utolsó export, vagy ha még nem volt, az első bejegyzés. */
@@ -85,6 +94,13 @@ function readEntry(item: unknown): Entry | null {
   if (typeof date !== 'string' || !isValidDate(date)) return null
   const parsed = readParsed(item)
   return parsed && { ...parsed, id, date, createdAt, raw }
+}
+
+function readGoals(value: unknown): Goals | null {
+  if (!isObject(value)) return null
+  const { kcal, protein } = value
+  if (![kcal, protein].every((v) => v === undefined || (isAmount(v) && v > 0))) return null
+  return { ...(isAmount(kcal) && { kcal }), ...(isAmount(protein) && { protein }) }
 }
 
 function readFood(item: unknown): OwnFood | null {

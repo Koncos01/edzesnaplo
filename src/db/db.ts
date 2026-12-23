@@ -43,7 +43,10 @@ export type Snapshot = {
 }
 
 /** Minden, ami az exportba kerül. */
-export type DiaryData = { entries: Entry[]; foods: OwnFood[] }
+export type DiaryData = { entries: Entry[]; foods: OwnFood[]; goals?: Goals }
+
+/** Napi célok; ami hiányzik, ahhoz nincs cél. */
+export type Goals = { kcal?: number; protein?: number }
 
 const KEPT_SNAPSHOTS = 5
 
@@ -137,8 +140,8 @@ export async function getAll(target = db): Promise<Entry[]> {
 }
 
 export async function getDiaryData(target = db): Promise<DiaryData> {
-  const [entries, foods] = await Promise.all([getAll(target), getOwnFoods(target)])
-  return { entries, foods }
+  const [entries, foods, goals] = await Promise.all([getAll(target), getOwnFoods(target), getGoals(target)])
+  return { entries, foods, goals }
 }
 
 /** Ami a megadott adatokból még nincs meg. A meglévőt soha nem cseréli le. */
@@ -147,6 +150,14 @@ export async function findMissing(data: DiaryData, target = db): Promise<DiaryDa
     target.entries.bulkGet(data.entries.map((e) => e.id)),
     target.foods.bulkGet(data.foods.map((f) => f.id)),
   ])
+  const missing: DiaryData = {
+    entries: data.entries.filter((_, i) => !entries[i]),
+    foods: data.foods.filter((_, i) => !foods[i]),
+  }
+  const goals = { ...data.goals }
+  for (const key of Object.keys(await getGoals(target)) as (keyof Goals)[]) delete goals[key]
+  if (Object.keys(goals).length) missing.goals = goals
+
   // Naponta egy lépésszám lehet, ezért ha arra a napra már van, a fájlban lévő kimarad.
   const stepDays = new Set((await getAll(target)).filter((e) => e.type === 'steps').map((e) => e.date))
   const isFree = (entry: Entry) => {
@@ -155,10 +166,8 @@ export async function findMissing(data: DiaryData, target = db): Promise<DiaryDa
     stepDays.add(entry.date)
     return true
   }
-  return {
-    entries: data.entries.filter((entry, i) => !entries[i] && isFree(entry)),
-    foods: data.foods.filter((_, i) => !foods[i]),
-  }
+  missing.entries = missing.entries.filter(isFree)
+  return missing
 }
 
 /**
@@ -166,11 +175,12 @@ export async function findMissing(data: DiaryData, target = db): Promise<DiaryDa
  * hiba esetén semmi sem változik.
  */
 export async function addMissing(data: DiaryData, target = db): Promise<DiaryData> {
-  return target.transaction('rw', target.entries, target.snapshots, target.foods, async () => {
+  return target.transaction('rw', [target.entries, target.snapshots, target.foods, target.meta], async () => {
     const missing = await findMissing(data, target)
     if (missing.entries.length || missing.foods.length) await takeSnapshot('import', target)
     await target.entries.bulkAdd(missing.entries)
     await target.foods.bulkAdd(missing.foods)
+    if (missing.goals) await setGoals({ ...(await getGoals(target)), ...missing.goals }, target)
     return missing
   })
 }
@@ -254,6 +264,24 @@ export async function getFoodUsage(target = db): Promise<Map<string, number>> {
     }
   })
   return usedAt
+}
+
+const GOAL_KEYS = { kcal: 'goalKcal', protein: 'goalProtein' } as const
+
+export async function getGoals(target = db): Promise<Goals> {
+  const [kcal, protein] = await target.meta.bulkGet([GOAL_KEYS.kcal, GOAL_KEYS.protein])
+  return { ...(kcal && { kcal: kcal.value }), ...(protein && { protein: protein.value }) }
+}
+
+/** A hiányzó célt törli. */
+export async function setGoals(goals: Goals, target = db): Promise<void> {
+  await target.transaction('rw', target.meta, async () => {
+    for (const field of ['kcal', 'protein'] as const) {
+      const value = goals[field]
+      if (value === undefined) await target.meta.delete(GOAL_KEYS[field])
+      else await target.meta.put({ key: GOAL_KEYS[field], value })
+    }
+  })
 }
 
 const LAST_EXPORT = 'lastExportAt'

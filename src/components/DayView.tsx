@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addDays, formatDay } from '../date'
-import { type Entry, getDay, getRecentLines, restoreEntry, saveEntry } from '../db/db'
+import { type Entry, type Goals, getDay, getGoals, getRecentLines, restoreEntry, saveEntry } from '../db/db'
 import { describeEntry, fmt } from '../describeEntry'
 import { useFoods } from '../hooks/useFoods'
 import { useLive } from '../hooks/useLive'
@@ -19,6 +19,7 @@ export function DayView({ today }: { today: string }) {
   const [undoFailed, setUndoFailed] = useState(false)
 
   const foods = useFoods()
+  const { data: goals = {} } = useLive<Goals>('goals', () => getGoals())
   const { data: recentLines } = useLive('recent-lines', () => getRecentLines())
   const date = selected ?? today
   const isToday = date === today
@@ -98,7 +99,7 @@ export function DayView({ today }: { today: string }) {
         {failed && <p className="failure">A bejegyzéseket most nem sikerült beolvasni.</p>}
         {entries && (
           <>
-            <Totals totals={sumFood(entries)} steps={steps} />
+            <Totals totals={sumFood(entries)} steps={steps} goals={goals} />
             {entries.length === 0 && <p className="muted">Ezen a napon még nincs bejegyzés.</p>}
             <ul className="entry-list" aria-label="Bejegyzések">
               {entries.map((entry) => (
@@ -127,7 +128,24 @@ export function DayView({ today }: { today: string }) {
   )
 }
 
-function Totals({ totals, steps }: { totals: FoodTotals | null; steps: number | undefined }) {
+function GoalBar({ name, unit, value, goal }: { name: string; unit: string; value: number; goal: number }) {
+  const left = Number((goal - value).toFixed(1))
+  return (
+    <div className="goal">
+      <p>
+        {name}: cél {fmt(goal)} {unit}
+        <span className="muted">
+          {left > 0 ? `, még ${fmt(left)} ${unit}` : left < 0 ? `, ${fmt(-left)} ${unit} a cél fölött` : ', megvan'}
+        </span>
+      </p>
+      <div className="meter" aria-hidden="true">
+        <div style={{ width: `${Math.min(100, (value / goal) * 100)}%` }} />
+      </div>
+    </div>
+  )
+}
+
+function Totals({ totals, steps, goals }: { totals: FoodTotals | null; steps: number | undefined; goals: Goals }) {
   const walked = steps !== undefined && (
     <p className="day-steps">
       Lépésszám: <strong>{fmt(steps)}</strong>
@@ -161,6 +179,10 @@ function Totals({ totals, steps }: { totals: FoodTotals | null; steps: number | 
           </div>
         ))}
       </dl>
+      {goals.kcal !== undefined && <GoalBar name="Kalória" unit="kcal" value={totals.kcal} goal={goals.kcal} />}
+      {goals.protein !== undefined && totals.protein.grams !== null && (
+        <GoalBar name="Fehérje" unit="g" value={totals.protein.grams} goal={goals.protein} />
+      )}
       {incomplete.length > 0 && (
         <p className="note">
           Nem teljes:{' '}

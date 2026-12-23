@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { useBackupStatus } from '../hooks/useBackupStatus'
 import { BackupView } from './BackupView'
 import { FoodsView } from './FoodsView'
+import { GoalsView } from './GoalsView'
 
 /** A ritkábban használt oldalak menüje. */
 export function MoreView({ today }: { today: string }) {
-  const [page, setPage] = useState<'menu' | 'backup' | 'foods'>('menu')
+  const [page, setPage] = useState<'menu' | 'backup' | 'foods' | 'goals'>('menu')
   const { due } = useBackupStatus(today)
 
   const open = (next: typeof page) => {
@@ -19,7 +20,9 @@ export function MoreView({ today }: { today: string }) {
         <button type="button" className="secondary-button back-button" onClick={() => open('menu')}>
           ‹ Vissza
         </button>
-        {page === 'backup' ? <BackupView today={today} /> : <FoodsView />}
+        {page === 'backup' && <BackupView today={today} />}
+        {page === 'foods' && <FoodsView />}
+        {page === 'goals' && <GoalsView />}
       </>
     )
   }
@@ -31,6 +34,15 @@ export function MoreView({ today }: { today: string }) {
             <strong>Ételek</strong>
             <br />
             <span className="muted">Keresés, saját étel felvétele, értékek javítása</span>
+          </span>
+        </button>
+      </li>
+      <li>
+        <button type="button" onClick={() => open('goals')}>
+          <span>
+            <strong>Célok</strong>
+            <br />
+            <span className="muted">Napi kalória és fehérje, nem kötelező</span>
           </span>
         </button>
       </li>

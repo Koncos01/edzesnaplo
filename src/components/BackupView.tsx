@@ -17,11 +17,18 @@ const snapshotTime = new Intl.DateTimeFormat('hu', { dateStyle: 'medium', timeSt
 
 type Pending = { data: DiaryData; missing: DiaryData }
 
-const size = (data: DiaryData) => data.entries.length + data.foods.length
+const goalCount = ({ goals = {} }: DiaryData) => Object.keys(goals).length
+const size = (data: DiaryData) => data.entries.length + data.foods.length + goalCount(data)
 
-/** Például „12 bejegyzés és 3 étel”; az ételeket csak akkor említi, ha vannak. */
-const describeSize = ({ entries, foods }: DiaryData) =>
-  `${entries.length} bejegyzés${foods.length ? ` és ${foods.length} saját étel` : ''}`
+/** Például „12 bejegyzés, 3 saját étel, 2 cél”; ami nincs, azt nem említi. */
+const describeSize = (data: DiaryData) =>
+  [
+    `${data.entries.length} bejegyzés`,
+    data.foods.length > 0 && `${data.foods.length} saját étel`,
+    goalCount(data) > 0 && `${goalCount(data)} cél`,
+  ]
+    .filter(Boolean)
+    .join(', ')
 
 export function BackupView({ today }: { today: string }) {
   // Előre betöltjük, hogy koppintáskor a megosztás menü azonnal nyílhasson.
@@ -132,7 +139,7 @@ export function BackupView({ today }: { today: string }) {
             </div>
           </>
         )}
-        <p className="note">Az import csak a hiányzó bejegyzéseket és ételeket adja hozzá, a meglévőket nem módosítja.</p>
+        <p className="note">Az import csak a hiányzó bejegyzéseket, ételeket és célokat adja hozzá, a meglévőket nem módosítja.</p>
       </section>
 
       {!!snapshots?.length && (

@@ -4,11 +4,29 @@ import { getRange } from '../db/db'
 import { fmt } from '../describeEntry'
 import { useLive } from '../hooks/useLive'
 import type { WorkoutSet } from '../parser/parseLine'
+import { TrendView } from './TrendView'
 import { type Average, type ExerciseRow, compareWeeks } from '../stats/week'
 
 const DAY_LETTERS = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V']
 
 export function WeekView({ today }: { today: string }) {
+  const [view, setView] = useState<'compare' | 'trend'>('compare')
+  return (
+    <>
+      <div className="segments" role="group" aria-label="Heti nézet fajtája">
+        <button type="button" aria-pressed={view === 'compare'} onClick={() => setView('compare')}>
+          Két hét
+        </button>
+        <button type="button" aria-pressed={view === 'trend'} onClick={() => setView('trend')}>
+          12 hét grafikon
+        </button>
+      </div>
+      {view === 'compare' ? <WeekComparisonView today={today} /> : <TrendView today={today} />}
+    </>
+  )
+}
+
+function WeekComparisonView({ today }: { today: string }) {
   const thisMonday = mondayOf(today)
   // null = mindig az aktuális hét, hétfőre virradóra is.
   const [selected, setSelected] = useState<string | null>(null)
