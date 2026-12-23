@@ -332,9 +332,22 @@ footer {
   opacity: 0;
 }
 
+.reminder-box {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.reminder-box p {
+  margin: 0;
+}
+
+.back-button {
+  margin-bottom: 12px;
+}
+
 .reminder {
   width: 100%;
-  margin-bottom: 16px;
   border-color: #fcd34d;
   color: #fcd34d;
 }
