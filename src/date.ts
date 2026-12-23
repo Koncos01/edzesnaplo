@@ -31,3 +31,9 @@ const dayFormat = new Intl.DateTimeFormat('hu', {
 
 /** Például „2026. dec. 23., szerda”. */
 export const formatDay = (date: string) => dayFormat.format(toUtc(date))
+
+/** Az adott nap hetének hétfője. */
+export function mondayOf(date: string): string {
+  const sinceMonday = (toUtc(date).getUTCDay() + 6) % 7
+  return addDays(date, -sinceMonday)
+}

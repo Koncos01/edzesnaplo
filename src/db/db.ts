@@ -58,6 +58,11 @@ export async function getDay(date: string, target = db): Promise<Entry[]> {
   return entries.reverse()
 }
 
+/** Két nap közötti bejegyzések, mindkét napot beleértve. */
+export async function getRange(from: string, to: string, target = db): Promise<Entry[]> {
+  return target.entries.where('date').between(from, to, true, true).toArray()
+}
+
 /** Az eredeti bejegyzést lecseréli; az azonosító és a mentés időpontja megmarad. */
 export async function updateEntry(
   original: Entry,

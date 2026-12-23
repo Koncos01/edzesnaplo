@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { addDays, formatDay, isValidDate, toLocalDate } from './date'
+import { addDays, formatDay, isValidDate, mondayOf, toLocalDate } from './date'
 
 test('a tesztek magyar időben futnak', () => {
   expect(new Date(2026, 11, 24).getTimezoneOffset()).toBe(-60)
@@ -31,4 +31,11 @@ test('csak valódi nap érvényes', () => {
 
 test('magyar dátum a nap nevével', () => {
   expect(formatDay('2026-12-23')).toBe('2026. dec. 23., szerda')
+})
+
+test('a hét hétfőn kezdődik, évváltáskor is', () => {
+  expect(mondayOf('2026-12-21')).toBe('2026-12-21')
+  expect(mondayOf('2026-12-27')).toBe('2026-12-21')
+  expect(mondayOf('2026-12-28')).toBe('2026-12-28')
+  expect(mondayOf('2027-01-03')).toBe('2026-12-28')
 })

@@ -18,7 +18,7 @@ body {
   display: flex;
   flex-direction: column;
   padding: calc(env(safe-area-inset-top) + 16px) calc(env(safe-area-inset-right) + 16px)
-    calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);
+    calc(env(safe-area-inset-bottom) + 76px) calc(env(safe-area-inset-left) + 16px);
 }
 
 main {
@@ -234,7 +234,7 @@ footer {
 
 .undo-bar {
   position: sticky;
-  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 72px);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -258,4 +258,47 @@ footer {
   display: grid;
   grid-template-columns: 2fr 1fr;
   gap: 12px;
+}
+
+.card.in-progress {
+  background: transparent;
+  border: 1px solid #fcd34d;
+  line-height: 1.4;
+}
+
+.stat {
+  margin-top: 10px;
+  line-height: 1.4;
+}
+
+.stat .muted {
+  font-size: 14px;
+}
+
+.tab-bar {
+  position: fixed;
+  inset: auto 0 0;
+  display: flex;
+  padding: 6px calc(env(safe-area-inset-right) + 8px) calc(env(safe-area-inset-bottom) + 6px)
+    calc(env(safe-area-inset-left) + 8px);
+  border-top: 1px solid #334155;
+  background: #0f172a;
+}
+
+.tab-bar button {
+  flex: 1;
+  min-height: 48px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #94a3b8;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+
+.tab-bar button[aria-current] {
+  background: #1e293b;
+  color: #a3e635;
 }
