@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { addDays, formatDay } from '../date'
-import { type Entry, getDay, restoreEntry, saveEntry } from '../db/db'
+import { type Entry, getDay, getRecentLines, restoreEntry, saveEntry } from '../db/db'
 import { describeEntry, fmt } from '../describeEntry'
 import { useFoods } from '../hooks/useFoods'
 import { useLive } from '../hooks/useLive'
@@ -19,6 +19,7 @@ export function DayView({ today }: { today: string }) {
   const [undoFailed, setUndoFailed] = useState(false)
 
   const foods = useFoods()
+  const { data: recentLines } = useLive('recent-lines', () => getRecentLines())
   const date = selected ?? today
   const isToday = date === today
   const goTo = (day: string) => setSelected(day >= today ? null : day)
@@ -69,6 +70,7 @@ export function DayView({ today }: { today: string }) {
       <div hidden={!!editing}>
         <QuickEntry
           foods={foods}
+          recentLines={recentLines}
           currentSteps={steps}
           pastDate={isToday ? undefined : date}
           save={(raw, parsed) => saveEntry(raw, parsed, { date: selected ?? undefined })}

@@ -3,6 +3,7 @@ import { formatDay } from '../date'
 import { type Entry, requestPersistentStorage } from '../db/db'
 import { type ParsedEntry, parseLine } from '../parser/parseLine'
 import type { FoodIndex } from '../foods/foodIndex'
+import { suggest } from '../suggest'
 import { EntryText, LineInput, ParsePreview, StepsNotice } from './EntryLine'
 import { FoodForm } from './FoodForm'
 import { FoodHelp, toFoodLine } from './FoodHelp'
@@ -12,17 +13,20 @@ type Props = {
   /** Csak akkor van megadva, ha nem a mai napra rögzítünk. */
   pastDate?: string
   foods: FoodIndex
+  /** Korábbi sorok a javaslatokhoz, a legfrissebb elöl. */
+  recentLines?: readonly string[]
   /** Az adott napra már rögzített lépésszám. */
   currentSteps?: number
 }
 
 type Status = 'idle' | 'saving' | 'saved' | 'failed'
 
-export function QuickEntry({ save, pastDate, foods, currentSteps }: Props) {
+export function QuickEntry({ save, pastDate, foods, recentLines = [], currentSteps }: Props) {
   const [text, setText] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [last, setLast] = useState<Entry>()
   const [adding, setAdding] = useState<{ name: string; amount: string } | null>(null)
+  const [focused, setFocused] = useState(false)
   const [pasteFailed, setPasteFailed] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -57,6 +61,9 @@ export function QuickEntry({ save, pastDate, foods, currentSteps }: Props) {
 
   const result = text.trim() ? parseLine(text, foods.match) : null
   const problem = result && !result.ok ? result.food : undefined
+
+  // Üres mezőnél csak gépeléshez készülve látszanak, hogy ne tolják lejjebb a napi nézetet.
+  const suggestions = !problem && (text.trim() || focused) ? suggest(text, recentLines, foods) : []
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -101,6 +108,7 @@ export function QuickEntry({ save, pastDate, foods, currentSteps }: Props) {
       <LineInput
         id="quick-entry"
         inputRef={inputRef}
+        onFocusChange={setFocused}
         value={text}
         onChange={(value) => {
           changeText(value)
@@ -137,6 +145,19 @@ export function QuickEntry({ save, pastDate, foods, currentSteps }: Props) {
           </p>
         )}
       </div>
+      {suggestions.length > 0 && (
+        <div className="choices">
+          <ul aria-label="Javaslatok">
+            {suggestions.map(({ line, label }) => (
+              <li key={line}>
+                <button type="button" onPointerDown={(event) => event.preventDefault()} onClick={() => fill(line)}>
+                  {label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {problem && (
         <FoodHelp problem={problem} onChoose={fill} onAdd={(name, amount) => setAdding({ name, amount })} />
       )}

@@ -3,7 +3,7 @@ import Dexie from 'dexie'
 import { afterEach, describe, expect, test } from 'vitest'
 import { parseLine } from '../parser/parseLine'
 import {
-  DiaryDb, SCHEMA_VERSIONS, addMissing, deleteEntry, getDay, getFoodUsage, getOwnFoods, getSnapshots, removeFood,
+  DiaryDb, SCHEMA_VERSIONS, addMissing, deleteEntry, getDay, getFoodUsage, getOwnFoods, getRecentLines, getSnapshots, removeFood,
   resetFood, restoreEntry, restoreSnapshot, saveEntry, saveFood, updateEntry,
 } from './db'
 
@@ -246,4 +246,14 @@ describe('lépésszám: naponta egy', () => {
     expect(await target.entries.count()).toBe(2)
     target.close()
   })
+})
+
+test('korábbi sorok: ismétlés nélkül, a legfrissebb elöl, testsúly és lépésszám nélkül', async () => {
+  const target = new DiaryDb(NAME)
+  let hour = 0
+  for (const raw of ['Muscle-up 5', 'kaja 650 kcal', 'súly 78', 'lépés 900', 'muscle-up  5']) {
+    await saveEntry(raw, parsed(raw), { now: new Date(2026, 11, 24, ++hour), target })
+  }
+  expect(await getRecentLines(target)).toEqual(['muscle-up  5', 'kaja 650 kcal'])
+  target.close()
 })

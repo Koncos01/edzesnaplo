@@ -233,6 +233,17 @@ export async function resetFood(id: string, before: OwnFood | undefined, target 
   else await target.foods.delete(id)
 }
 
+/** A korábbi edzés- és ételsorok ismétlés nélkül, a legfrissebb elöl. */
+export async function getRecentLines(target = db): Promise<string[]> {
+  const lines = new Map<string, string>()
+  await target.entries.orderBy('createdAt').reverse().each(({ type, raw }) => {
+    if (type !== 'food' && type !== 'workout') return
+    const key = raw.toLocaleLowerCase('hu').replace(/\s+/g, ' ')
+    if (!lines.has(key)) lines.set(key, raw)
+  })
+  return [...lines.values()]
+}
+
 /** Az ételek utolsó használata a bejegyzések alapján. */
 export async function getFoodUsage(target = db): Promise<Map<string, number>> {
   const usedAt = new Map<string, number>()

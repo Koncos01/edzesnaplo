@@ -34,14 +34,20 @@ type LineInputProps = {
   value: string
   onChange: (value: string) => void
   inputRef?: Ref<HTMLInputElement>
+  onFocusChange?: (focused: boolean) => void
 }
 
 /** Szövegmező, amelybe az iPhone nem javít bele. */
-export function LineInput({ id, value, onChange, inputRef }: LineInputProps) {
+export function LineInput({ id, value, onChange, inputRef, onFocusChange }: LineInputProps) {
   return (
     <input
       id={id}
       ref={inputRef}
+      onFocus={() => onFocusChange?.(true)}
+      onBlur={() => {
+        // Kis késéssel, hogy a javaslatra koppintás előtt ne tűnjön el a lista.
+        setTimeout(() => onFocusChange?.(document.activeElement?.id === id), 250)
+      }}
       type="text"
       value={value}
       onChange={(event) => onChange(event.target.value)}

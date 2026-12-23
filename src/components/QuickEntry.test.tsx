@@ -141,3 +141,16 @@ test('a Beillesztés a vágólapról tölti ki a mezőt, hibánál üzen', async
   expect(screen.getByText(/Nem sikerült beilleszteni/)).toBeTruthy()
   expect(input.value).toBe('lépés 8432')
 })
+
+test('a javaslat a mezőbe kerül szerkeszthetően, és nem ment magától', async () => {
+  const save = okSave()
+  render(<QuickEntry save={save} foods={foods} recentLines={['húzódzkodás 4x8 +10']} />)
+  const input = screen.getByLabelText<HTMLInputElement>('Mit rögzítesz?')
+  expect(screen.queryByRole('list', { name: 'Javaslatok' })).toBeNull()
+  fireEvent.focus(input)
+  fireEvent.click(screen.getByRole('button', { name: 'húzódzkodás 4x8 +10' }))
+  expect(input.value).toBe('húzódzkodás 4x8 +10')
+  expect(document.activeElement).toBe(input)
+  expect(save).not.toHaveBeenCalled()
+  expect(screen.queryByRole('list', { name: 'Javaslatok' })).toBeNull()
+})
