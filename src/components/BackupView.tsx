@@ -167,7 +167,7 @@ export function BackupView({ today }: { today: string }) {
         </section>
       )}
 
-      <div aria-live="polite">{message && <p className={message.kind}>{message.text}</p>}</div>
+      <div className="message-bar" aria-live="polite">{message && <p className={message.kind}>{message.text}</p>}</div>
     </>
   )
 }

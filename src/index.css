@@ -368,3 +368,17 @@ footer {
   padding-top: 12px;
   border-top: 1px solid #334155;
 }
+
+/* Mindig látszik az alsó menü fölött, akkor is, ha az oldal hosszabb a képernyőnél. */
+.message-bar {
+  position: sticky;
+  bottom: calc(env(safe-area-inset-bottom) + 72px);
+}
+
+.message-bar p {
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid currentcolor;
+  border-radius: 14px;
+  background: #0f172a;
+}
